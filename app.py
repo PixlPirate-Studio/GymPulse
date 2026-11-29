@@ -39,8 +39,9 @@ import guide
 import tidy
 import programs
 import planner
+import insights
 
-MODULES = [api_tokens, workouts_plus, social_plus, food_plus, guide, tidy, programs, planner]
+MODULES = [api_tokens, workouts_plus, social_plus, food_plus, guide, tidy, programs, planner, insights]
 
 APP_VERSION = "1.0.0"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -456,7 +457,7 @@ def create_app():
         """A short fingerprint of the app files. It changes with every update, so phones
         and Cloudflare can never keep showing an old copy of the app."""
         hsh = hashlib.sha1()
-        for nm in ("app.js", "features.js", "more.js", "anim.js", "style.css"):
+        for nm in ("app.js", "features.js", "more.js", "hevy.js", "anim.js", "style.css"):
             try:
                 with open(os.path.join(static_dir, nm), "rb") as fh:
                     hsh.update(fh.read())
@@ -472,7 +473,7 @@ def create_app():
             tag = build_tag()
             with open(os.path.join(static_dir, "index.html"), encoding="utf-8") as fh:
                 html = fh.read()
-            html = re.sub(r'(/static/(?:app|features|more|anim)\.js|/static/style\.css)"', r'\1?v=' + tag + '"', html)
+            html = re.sub(r'(/static/(?:app|features|more|hevy|anim)\.js|/static/style\.css)"', r'\1?v=' + tag + '"', html)
             page_cache["html"] = html
         resp = app.response_class(page_cache["html"], mimetype="text/html")
         resp.headers["Cache-Control"] = "no-cache"

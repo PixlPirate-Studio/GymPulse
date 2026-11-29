@@ -321,7 +321,20 @@ actions.lib = () => openPage(pageLib, 'me');
 actions['lib-filter'] = (el) => { libFilter = el.dataset.g; pageLib(); };
 actions['lib-open'] = async (el) => {
   const c = (await GET('/api/exercise-guide/' + el.dataset.slug)).card;
-  sheet('<h2 class="title" style="font-size:22px;margin-bottom:12px">' + esc(c.name) + '</h2>' + guideBody(c) + '<button class="btn block" style="margin-top:14px" data-a="lib-add" data-slug="' + c.slug + '">Add to "' + esc(S.plan) + '"</button>');
+  const live = S.doc && !S.doc.ended_at;
+  sheet('<h2 class="title" style="font-size:22px;margin-bottom:12px">' + esc(c.name) + '</h2>' + guideBody(c) +
+    (live ? '<button class="btn block" style="margin-top:14px" data-a="lib-now" data-slug="' + c.slug + '">' + I('plus') + ' Add to this workout</button>' : '') +
+    '<button class="btn ' + (live ? 'alt ' : '') + 'block" style="margin-top:' + (live ? 10 : 14) + 'px" data-a="lib-add" data-slug="' + c.slug + '">Add to the "' + esc(S.plan) + '" routine</button>' +
+    (c.kind === 'sets' ? '<button class="btn outline block" style="margin-top:10px" data-a="ex-stats" data-name="' + esc(c.name) + '">My progress on this</button>' : ''));
+};
+// Add straight into the workout you're doing right now (great for an empty workout).
+actions['lib-now'] = async (el) => {
+  const c = (await GET('/api/exercise-guide/' + el.dataset.slug)).card, d = S.doc;
+  if (!d) return;
+  d.nextId = d.nextId || (Math.max(0, ...d.exercises.map((x) => x.id)) + 1);
+  const id = d.nextId++;
+  d.exercises.push({ id, cid: 'e' + id + 'x' + Date.now().toString(36), routine_id: null, name: c.name, kind: c.kind, sets_total: c.kind === 'sets' ? (c.sets_total || 3) : 0, sets_done: 0, completed: 0, category: c.category, note: c.tip || '', reps: c.reps || '', seconds: c.seconds || 75, ss: 0, logs: [], last: null, best: 0 });
+  G.saveDoc(); S.focus = id; closeSheet(); G.closePage(); toast('Added ' + c.name + '.'); go('today'); G.fetchLast();
 };
 actions['lib-add'] = async (el) => {
   try {

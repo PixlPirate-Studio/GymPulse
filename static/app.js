@@ -38,6 +38,7 @@ const P = {
   dumb: 'M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11',
   sun: 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4M12 8a4 4 0 100 8 4 4 0 000-8z',
   drop: 'M12 3s6 6.4 6 11a6 6 0 01-12 0c0-4.6 6-11 6-11z',
+  link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1',
   camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 100-8 4 4 0 000 8z',
   play: 'M10 8.5v7l5.5-3.5L10 8.5zM12 3a9 9 0 110 18 9 9 0 010-18z',
   moon: 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z',
@@ -389,6 +390,7 @@ function slugFor(name) {
 const thumbFor = (name) => { const sl = slugFor(name); return sl ? window.GPAnim.thumb(sl, { name, animate: false }) : '<div class="athumb"><span class="muted" style="font-size:22px">' + I('dumb') + '</span></div>'; };
 const planMin = (list) => Math.round(list.reduce((a, r) => a + (r.kind === 'timed' ? (r.seconds || 300) : (r.sets_total || 3) * (45 + (r.seconds || 75))), 0) / 60);
 const docEx = (id) => (S.doc ? S.doc.exercises.find((x) => x.id === +id) : null);
+const partnerOf = (e) => (e && e.ss && S.doc ? S.doc.exercises.find((o) => o.ss === e.ss && o.id !== e.id) : null);
 const e1rm = (w, r) => (w > 0 && r > 0 ? w * (1 + r / 30) : 0);
 async function fetchLast() {
   const d = S.doc; if (!d) return;
@@ -482,7 +484,9 @@ async function viewToday() {
   if (quick) h += '<div id="rest-slot" class="card hi" style="padding:12px">' + timerPanel() + '</div>';
 
   const cur = S.exercises.find((e) => e.id === S.focus && !e.completed) || S.exercises.find((e) => !e.completed);
-  if (!cur) {
+  if (!total) {
+    h += '<div class="exc cur"><div style="font-size:18px;font-weight:800">Empty workout</div><div class="small muted" style="margin:4px 0 14px;line-height:1.45">Add exercises as you go. Pick from the library for the animated how-to, or add your own machine or timer.</div><button class="btn block" data-a="lib">' + I('plus') + ' Add from the exercise library</button></div>';
+  } else if (!cur) {
     h += '<div class="exc cur"><div style="font-size:18px;font-weight:800">That\'s everything. Great work!</div><div class="small muted">Tap Finish to save your workout, or add one more exercise below.</div>' + (quick ? '' : '<div id="rest-slot">' + (timer ? timerPanel() : '') + '</div>') + '<button class="btn block" data-a="finish-workout">Finish workout</button></div>';
   }
   S.exercises.forEach((e, i) => {
@@ -490,11 +494,11 @@ async function viewToday() {
     if (isCur) {
       const running = !!timer && !quick;
       h += '<div class="exc cur"><div class="row gap12" style="align-items:flex-start"><button class="cbox' + (e.completed ? ' on' : '') + '" style="margin-top:2px" data-a="toggle-ex" data-id="' + e.id + '" aria-label="Mark done">' + (e.completed ? I('check') : '') + '</button><div class="grow" style="min-width:0">' +
-        '<div class="row gap6"><span class="badge">#' + (i + 1) + (x.cat ? ' · ' + esc(x.cat) : '') + '</span>' + (running ? '<span class="badge cyan">Running</span>' : '') + '</div>' +
+        '<div class="row gap6 wrap"><span class="badge">#' + (i + 1) + (x.cat ? ' · ' + esc(x.cat) : '') + '</span>' + (running ? '<span class="badge cyan">Running</span>' : '') + (partnerOf(e) ? '<span class="badge ssb">' + I('link') + ' Superset with ' + esc(partnerOf(e).name) + '</span>' : '') + '</div>' +
         '<h3 style="margin:5px 0 0;font-size:18px;font-weight:800;line-height:1.2">' + esc(e.name) + '</h3><p class="small soft" style="margin-top:3px;font-size:13px">' + exSub(e) + '</p>' + (x.note ? '<p class="small muted" style="margin-top:2px;font-size:12px">' + esc(x.note) + '</p>' : '') + '</div>' + exPencil('session', e.id) + '</div>';
       const csl = slugFor(e.name);
       if (csl) h += '<div class="cursfig">' + window.GPAnim.stage(csl, { name: e.name }) + '</div><div class="row gap12" style="margin:2px 0 8px"><button class="howlink" data-a="howto" data-name="' + esc(e.name) + '">How to do this ' + I('next').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + '</button>';
-      h += '<button class="howlink" data-a="swap" data-m="session" data-id="' + e.id + '">' + I('edit').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + ' Swap</button>' + (csl ? '</div>' : '');
+      h += '<button class="howlink" data-a="swap" data-m="session" data-id="' + e.id + '">' + I('edit').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + ' Swap</button>' + (e.kind === 'sets' ? '<button class="howlink" data-a="ex-stats" data-name="' + esc(e.name) + '">' + I('progress').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + ' Stats</button>' : '') + (csl ? '</div>' : '');
       if (e.kind === 'sets') {
         h += '<div class="setrow">';
         for (let n = 1; n <= e.sets_total; n++) h += '<button class="setbtn' + (n <= e.sets_done ? ' on' : '') + '" data-a="set" data-id="' + e.id + '" data-n="' + n + '" data-done="' + e.sets_done + '" data-secs="' + x.secs + '" data-name="' + esc(e.name) + '">' + (n <= e.sets_done ? I('check') : '<span class="o"></span>') + 'Set ' + n + '</button>';
@@ -509,7 +513,7 @@ async function viewToday() {
       h += '</div>';
     } else {
       h += '<div class="exc' + (e.completed ? ' done' : '') + '" data-a="focus" data-id="' + e.id + '" style="cursor:pointer"><div class="row gap12" style="min-width:0"><button class="cbox' + (e.completed ? ' on' : '') + '" data-a="toggle-ex" data-id="' + e.id + '" aria-label="Toggle done">' + (e.completed ? I('check') : '') + '</button>' + thumbFor(e.name) + '<div style="min-width:0"><div class="eyebrow" style="font-size:10px">#' + (i + 1) + (x.cat ? ' · ' + esc(x.cat) : '') + '</div>' +
-        '<div style="font-size:16px;font-weight:800">' + esc(e.name) + '</div><div class="small muted">' + (e.completed ? 'done · ' : '') + exSub(e) + '</div></div></div>' +
+        '<div style="font-size:16px;font-weight:800">' + esc(e.name) + '</div><div class="small muted">' + (e.completed ? 'done · ' : '') + exSub(e) + '</div>' + (partnerOf(e) ? '<div class="small ssl">' + I('link') + ' Superset</div>' : '') + '</div></div>' +
         '<div class="row gap6">' + (e.kind === 'timed' && !e.completed ? '<button class="btn sm" data-a="timed-start" data-id="' + e.id + '" data-secs="' + x.secs + '" data-name="' + esc(e.name) + '">' + IF(PLAY) + 'Start</button>' : '') + exPencil('session', e.id) + '</div></div>';
     }
   });
@@ -604,8 +608,12 @@ async function viewTrain() {
   h += '<p class="small muted" style="font-size:12px;line-height:1.5;margin:0 4px 14px">Tap any move to see an animated how-to. Times are estimates, and sets and rests are simple beginner picks, not medical advice. Start light and stop if anything hurts.</p>';
   h += '<button class="btn block big" data-a="train-go"' + (S.session ? ' disabled' : '') + '>' + IF(PLAY) + 'Start ' + t.minutes + ' min workout</button>';
   h += '<button class="btn alt block" data-a="train-build" style="margin-top:10px;min-height:48px;font-size:15px">Just save it as my workout</button>';
-  const mine = S.plans.map((n) => ({ n, list: S.routine.filter((r) => r.plan === n) }));
-  h += '<div class="lbl" style="margin:26px 0 10px">My workouts</div>' + mine.map((m) => '<div class="card tight"><div class="row between gap8"><div style="min-width:0"><b>' + esc(m.n) + '</b><div class="small muted">' + m.list.length + ' exercises · about ' + planMin(m.list) + ' min</div></div><div class="row gap6"><button class="btn alt sm" data-a="plan-edit" data-p="' + esc(m.n) + '">Edit</button><button class="btn sm" data-a="plan-start" data-p="' + esc(m.n) + '"' + (m.list.length && !S.session ? '' : ' disabled') + '>Start</button></div></div></div>').join('');
+  h += '<div class="lbl" style="margin:26px 0 10px">Quick start</div><button class="qs" data-a="start-empty"' + (S.session ? ' disabled' : '') + '>' + I('plus') + ' Start an empty workout</button>';
+  h += '<div class="row between" style="margin:22px 0 10px"><div class="lbl" style="margin:0">My routines (' + S.plans.length + ')</div><button class="btn alt sm" data-a="plan-new">' + I('plus') + ' New routine</button></div>';
+  h += S.plans.map((n) => { const list = S.routine.filter((r) => r.plan === n);
+    return '<div class="rtcard"><div class="row between gap8"><b>' + esc(n) + '</b><button class="sq" style="width:40px;height:40px" data-a="plan-edit" data-p="' + esc(n) + '" aria-label="Edit routine">' + I('dots') + '</button></div>' +
+      '<p class="rtx">' + (list.length ? esc(list.map((r) => r.name).join(', ')) : 'No exercises yet') + '</p><div class="small muted" style="margin-bottom:12px">' + list.length + ' exercises · about ' + planMin(list) + ' min' + (list.some((r) => r.superset) ? ' · has supersets' : '') + '</div>' +
+      '<button class="btn block" data-a="plan-start" data-p="' + esc(n) + '"' + (list.length && !S.session ? '' : ' disabled') + '>' + IF(PLAY) + 'Start routine</button></div>'; }).join('');
   h += ext('scheduleCard');
   h += '<div class="row gap8" style="margin-top:6px"><button class="btn alt" data-a="lib" style="flex:1;min-height:48px;font-size:15px">All exercises</button><button class="btn alt" data-a="plates" style="flex:1;min-height:48px;font-size:15px">Plate calculator</button></div>';
   setApp(h);
@@ -617,7 +625,7 @@ async function viewMe() {
   const row = (ic, k, t, sub, a) => '<button class="grow2" data-a="' + a + '"><span class="ci ' + k + '">' + I(ic) + '</span><span class="grow" style="min-width:0"><b>' + t + '</b><span class="m">' + sub + '</span></span>' + I('next', 'go') + '</button>';
   let h = '<div class="prof"><div class="me-av">' + esc(S.me.name[0].toUpperCase()) + '</div><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div></div>';
   h += '<div class="qt stat ctr"><div class="c1"><span class="n">' + prog.streak + '</span><small>day streak</small></div><div class="c2"><span class="n">' + prog.week.workouts + '/' + (prog.workouts_per_week || 3) + '</span><small>this week</small></div><div class="c3"><span class="n">' + prog.total_sessions + '</span><small>sessions</small></div></div>';
-  h += '<div class="grp">' + row('progress', 'k3', 'Progress', 'Weight chart, weekly goals', 'tab" data-t="progress') + row('body', 'k3', 'Body &amp; goals', 'Height, weight, calories', 'tab" data-t="body') + row('camera', 'k3', 'Progress photos', 'Private photos with date, weight and notes', 'photos') + row('history', 'k3', 'History', 'Past workouts', 'tab" data-t="history') + row('clock', 'k3', 'Weekly recap', 'Your last 7 days at a glance', 'recap') + '</div>';
+  h += '<div class="grp">' + row('progress', 'k3', 'Progress', 'Weight chart, weekly goals', 'tab" data-t="progress') + row('body', 'k3', 'Body &amp; goals', 'Height, weight, calories', 'tab" data-t="body') + row('body', 'k3', 'Measurements', 'Weight, body fat and sizes with charts', 'measure') + row('camera', 'k3', 'Progress photos', 'Private photos with date, weight and notes', 'photos') + row('dumb', 'k3', 'Exercises &amp; records', 'Strength charts and personal bests', 'exercises') + row('history', 'k3', 'History', 'Past workouts', 'tab" data-t="history') + row('clock', 'k3', 'Weekly recap', 'Your last 7 days at a glance', 'recap') + '</div>';
   h += '<div class="grp">' + row('dumb', 'k3', 'My workouts', 'Rename, reorder, edit', 'routine') + row('play', 'k3', 'Exercise library', 'Animated how-to for every move', 'lib') + row('dumb', 'k3', 'Plate calculator', 'Which plates go on the bar', 'plates') + row('clock', 'k3', 'Start here', 'Gym words and how hard it should feel', 'guide') + row('gear', 'k3', 'Settings', 'Alerts, reminders' + (S.me.role === 'admin' ? ', users' : ''), 'settings') + '</div>';
   setApp(h);
 }
@@ -663,8 +671,9 @@ async function viewProgress() {
     '<div class="row between small" style="margin-bottom:6px"><span class="soft">Active minutes</span><span class="mono lime" style="font-weight:700">' + w.minutes + ' / 150</span></div><div class="bar8"><i style="width:' + Math.min(100, w.minutes / 150 * 100) + '%"></i></div><div class="spacer"></div>' +
     '<div class="row between small" style="margin-bottom:6px"><span class="soft">Strength days</span><span class="mono cyan" style="font-weight:700">' + w.strength_days + ' / 2</span></div><div class="bar8 cyan"><i style="width:' + Math.min(100, w.strength_days / 2 * 100) + '%"></i></div>' +
     '<p class="small muted" style="margin-top:12px;font-size:12px">Targets from CDC adult guidelines: 150 min moderate activity and 2 strength days per week.</p></div>';
-  h += '<div class="card"><div class="row between"><h3 style="margin:0;font-size:16px">Weight</h3>' + (last ? '<span class="mono lime" style="font-weight:700;font-size:14px">' + last.toFixed(1) + ' lb' + (ws.length > 1 ? ' · ' + (delta > 0 ? '+' : '') + delta.toFixed(1) : '') + '</span>' : '') + '</div>' + weightChart(ws, st.healthy_max, prog.goal_weight_lb && prog.goal_weight_lb < (st.healthy_max || 9999) ? prog.goal_weight_lb : null) + '</div>';
+  h += '<div class="card"><div class="row between"><h3 style="margin:0;font-size:16px">Weight</h3>' + (last ? '<span class="mono lime" style="font-weight:700;font-size:14px">' + last.toFixed(1) + ' lb' + (ws.length > 1 ? ' · ' + (delta > 0 ? '+' : delta < 0 ? '−' : '') + Math.abs(delta).toFixed(1) + ' lb' : '') + '</span>' : '') + '</div>' + weightChart(ws, st.healthy_max, prog.goal_weight_lb && prog.goal_weight_lb < (st.healthy_max || 9999) ? prog.goal_weight_lb : null) + '</div>';
   const jm = journeyMessage(prog);
+  h += ext('progressExtras', prog);
   h += '<div class="card good"><div style="font-weight:800;color:var(--lime);margin-bottom:6px">' + esc(jm[0]) + '</div><div style="line-height:1.5;font-size:15px">' + esc(jm[1]) + '</div></div><div id="x-bot"></div>';
   setApp(h);
 }
@@ -750,7 +759,7 @@ async function pageAddFood(meal, opts) {
   if (meal) addCtx = Object.assign({ meal, scope: 'all', q: '', mode: null, ret: null }, opts || {});
   setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:22px">Add food</h1><p class="sub">' + (addCtx.mode === 'recipe' ? 'To your recipe' : 'To ' + esc(addCtx.meal) + ' · ' + new Date(S.foodDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long' })) + '</p></div></div>' +
     '<div class="row gap8" style="margin-bottom:12px"><input id="fq" placeholder="Search foods, like banana or chicken" autocomplete="off" value="' + esc(addCtx.q) + '"><button class="sq cyan" data-a="barcode-toggle" aria-label="Barcode" style="width:56px;height:48px">' + I('barcode') + '</button></div>' +
-    '<div class="seg" style="margin-bottom:12px">' + [['all', 'All'], ['recent', 'Recent'], ['mine', 'My foods']].map((s) => '<button data-a="fscope" data-s="' + s[0] + '" class="' + (addCtx.scope === s[0] ? 'on' : '') + '">' + s[1] + '</button>').join('') + '</div>' +
+    '<div class="seg" style="margin-bottom:12px">' + [['all', 'All'], ['fav', 'Favorites'], ['recent', 'Recent'], ['mine', 'Mine']].map((s) => '<button data-a="fscope" data-s="' + s[0] + '" class="' + (addCtx.scope === s[0] ? 'on' : '') + '">' + s[1] + '</button>').join('') + '</div>' +
     '<div id="fres"></div>' +
     '<div class="card hi" id="barcard"><div class="row gap12"><div class="sq cyan dark" style="width:48px;height:48px;background:var(--cyanbg2);color:var(--cyan);border-color:var(--cyan)">' + I('barcode') + '</div><div><b>Look up a barcode</b><div class="small muted" style="font-size:12px">Type the number printed under the barcode to fill in the label from Open Food Facts.</div></div></div>' +
     '<div class="row gap8" style="margin-top:12px"><input id="fbar" inputmode="numeric" placeholder="Barcode number"><button class="btn cyan" data-a="barcode">Look up</button></div>' + ext('scanBtn') + '</div>' +
@@ -763,9 +772,12 @@ function debounce(fn, ms) { let t; return () => { clearTimeout(t); t = setTimeou
 let searchSeq = 0;
 async function runFoodSearch() {
   const seq = ++searchSeq;
-  const r = await GET('/api/foods/search?scope=' + addCtx.scope + '&q=' + encodeURIComponent(val('fq')));
+  const q = val('fq').trim().toLowerCase();
+  const r = addCtx.scope === 'fav' ? await GET('/api/foods/favs') : await GET('/api/foods/search?scope=' + addCtx.scope + '&q=' + encodeURIComponent(val('fq')));
+  if (addCtx.scope === 'fav' && q) r.foods = r.foods.filter((f) => f.name.toLowerCase().indexOf(q) >= 0);
+  await ext('loadFavs');
   const box = $('#fres'); if (!box || seq !== searchSeq) return;
-  box.innerHTML = r.foods.length ? r.foods.map(foodRow).join('') : '<p class="muted small" style="margin:6px 0 14px">Nothing found. Try another word, or create your own food below.</p>';
+  box.innerHTML = r.foods.length ? r.foods.map(foodRow).join('') : '<p class="muted small" style="margin:6px 0 14px">' + (addCtx.scope === 'fav' ? 'No favorites yet. Open any food and tap the star to keep it here.' : 'Nothing found. Try another word, or create your own food below.') + '</p>';
 }
 const SRC = { usda: ['USDA', 'cyan'], off: ['Packaged', 'amber'], custom: ['Mine', 'lime'] };
 const FOODS = {};
@@ -774,7 +786,7 @@ function pickFood(el) {
   const d = el.dataset;
   const f = FOODS[d.id] || {};
   const facts = () => { const k = parseFloat(val('srv')) || 0; return '<div class="facts">' + NUT.map((n) => '<div><span>' + n[1] + '</span><b>' + nfmt((f[n[0]] || 0) * k) + (n[3] === 'cal' ? '' : ' ' + n[3]) + '</b></div>').join('') + '</div>'; };
-  sheet('<h2 class="title" style="font-size:22px">' + esc(d.name) + '</h2><p class="sub" style="margin-bottom:14px">1 serving = ' + esc(d.serving) + (f.brand && f.brand !== 'USDA' ? ' · ' + esc(f.brand) : '') + '</p>' +
+  sheet('<div class="row between gap8" style="align-items:flex-start"><h2 class="title" style="font-size:22px">' + esc(d.name) + '</h2>' + ext('favBtn', d.id) + '</div><p class="sub" style="margin-bottom:14px">1 serving = ' + esc(d.serving) + (f.brand && f.brand !== 'USDA' ? ' · ' + esc(f.brand) : '') + '</p>' +
     '<div class="field"><label>How many servings?</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div><div id="srv-facts"></div>' +
     '<button class="btn block" data-a="confirm-food" data-id="' + d.id + '">' + (addCtx.mode === 'recipe' ? 'Add to recipe' : 'Add to ' + esc(addCtx.meal)) + '</button>' +
     (d.own ? '<button class="btn danger block" style="margin-top:10px" data-a="food-del" data-id="' + d.id + '">Delete this food</button>' : ''));
@@ -846,11 +858,11 @@ async function viewFriends() {
   h += '<div class="row gap8" style="margin-bottom:12px"><input id="fr-name" autocapitalize="none" autocorrect="off" placeholder="Add a friend by their name"><button class="btn" data-a="friend-add" style="min-height:48px">Add</button></div>';
   fr.incoming.forEach((x) => { h += '<div class="card hi tight"><div class="row gap12">' + avatar(x.username, x.role) + '<div class="grow"><b>' + esc(x.username) + '</b> wants to connect</div><button class="btn sm" data-a="friend-accept" data-id="' + x.id + '">Accept</button><button class="btn alt sm" data-a="friend-ignore" data-id="' + x.id + '">Ignore</button></div></div>'; });
   fr.outgoing.forEach((x) => { h += '<div class="card tight"><div class="row gap12">' + avatar(x.username, x.role) + '<div class="grow small muted">Waiting for <b class="soft">' + esc(x.username) + '</b> to accept</div><button class="btn alt sm" data-a="friend-ignore" data-id="' + x.id + '">Cancel</button></div></div>'; });
-  h += '<div class="card"><div class="row between" style="margin-bottom:6px"><h3 style="margin:0;font-size:16px">This week</h3><span class="small muted" style="font-size:12px">Workouts · streak</span></div>' + lb.leaders.map((u, i) => '<div class="lbrow' + (u.me ? ' me' : '') + '"><span class="rank' + (i === 0 ? ' first' : '') + '">' + (i + 1) + '</span>' + avatar(u.username, u.role) + '<div class="grow"><b>' + esc(u.username) + '</b>' + (u.me ? ' <span class="muted small">(you)</span>' : '') + '</div><span class="mono lime" style="font-weight:700;font-size:13px">' + u.workouts + ' · ' + u.streak + 'd</span></div>').join('') + (lb.leaders.length < 2 ? '<p class="small muted" style="margin-top:8px">Add a friend to see how you stack up.</p>' : '') + '</div>';
+  h += '<div class="card"><div class="row between" style="margin-bottom:6px"><h3 style="margin:0;font-size:16px">This week</h3><span class="small muted" style="font-size:12px">Workouts · streak</span></div>' + lb.leaders.map((u, i) => '<div class="lbrow' + (u.me ? ' me' : '') + '"><span class="rank' + (i === 0 ? ' first' : '') + '">' + (i + 1) + '</span>' + avatar(u.username, u.role) + '<div class="grow"><button class="namebtn" data-a="friend-profile" data-id="' + u.id + '">' + esc(u.username) + '</button>' + (u.me ? ' <span class="muted small">(you)</span>' : '') + '</div><span class="mono lime" style="font-weight:700;font-size:13px">' + u.workouts + ' · ' + u.streak + 'd</span></div>').join('') + (lb.leaders.length < 2 ? '<p class="small muted" style="margin-top:8px">Add a friend to see how you stack up.</p>' : '') + '</div>';
   h += '<div class="eyebrow" style="margin:18px 0 10px">Activity</div>';
   h += ev.events.length ? ev.events.map((e) => ext('feedRow', e) || '<div class="card tight"><div class="row gap12"><div class="grow"><b>' + esc(e.username) + '</b> ' + esc(e.text) + '<div class="small muted" style="margin-top:3px">' + ago(e.created_at) + (e.cheers ? ' · ' + e.cheers + ' cheer' + (e.cheers === 1 ? '' : 's') : '') + '</div></div>' +
     (e.type === 'recipe' ? '<button class="btn outline sm" data-a="recipe-open" data-id="' + e.ref_id + '">View</button>' : e.user_id !== S.me.id ? '<button class="btn sm" data-a="cheer" data-id="' + e.id + '" style="' + (e.cheered ? '' : 'background:var(--limebg);color:var(--lime);border:1px solid var(--limeline)') + '">' + IF(HEART) + 'Cheer</button>' : '') + '</div></div>').join('') : '<div class="card muted">Nothing yet. Finish a workout to be the first post!</div>';
-  if (fr.friends.length) h += '<div class="eyebrow" style="margin:18px 0 10px">Your friends</div><div class="card tight">' + fr.friends.map((x) => '<div class="row gap12" style="padding:6px 0">' + avatar(x.username, x.role) + '<div class="grow"><b>' + esc(x.username) + '</b></div>' + ext('nudge', x) + '<button class="btn alt sm" data-a="friend-remove" data-id="' + x.id + '">Remove</button></div>').join('') + '</div>';
+  if (fr.friends.length) h += '<div class="eyebrow" style="margin:18px 0 10px">Your friends</div><div class="card tight">' + fr.friends.map((x) => '<div class="row gap12" style="padding:6px 0">' + avatar(x.username, x.role) + '<div class="grow"><button class="namebtn" data-a="friend-profile" data-id="' + x.id + '">' + esc(x.username) + '</button></div>' + ext('nudge', x) + '<button class="btn alt sm" data-a="friend-remove" data-id="' + x.id + '">Remove</button></div>').join('') + '</div>';
   h += '<p class="small muted" style="font-size:12px;line-height:1.5;margin-top:12px">Friends see your workouts and streaks. Your weight, food and body stats stay private.</p>';
   setApp(h);
 }
@@ -891,6 +903,7 @@ async function pageSettings() {
     '<div class="small cyan" id="push-note" style="font-weight:600">' + (S.pushOn ? '✓ Notifications allowed on this device' : 'Turn this on to get a buzz when your rest is over.' + (isIOS() && !isStandalone() ? ' On iPhone, add GymPulse to your Home Screen first.' : '')) + '</div>' +
     '<div class="row gap8" style="margin-top:12px"><button class="btn alt sm" data-a="test-push">Send a test alert</button></div></div>' +
     '<div class="card"><div class="row between" style="gap:14px"><div><b>Show a note when rest starts</b><div class="small muted" style="font-size:12px;margin-top:2px;line-height:1.4">A lock screen note like &quot;Back at 1:32 PM&quot; that also shows on your Apple Watch. It does not count down live, and it clears when the rest ends. Needs alerts turned on above.</div></div><label class="sw"><input type="checkbox" data-c="restnote"' + (p.rest_note ? ' checked' : '') + '><i></i></label></div></div>' +
+    ext('settingsExtras', p) +
     '<div class="card"><div class="row between" style="gap:14px"><div><b>Sunday recap</b><div class="small muted" style="font-size:12px;margin-top:2px;line-height:1.4">A note on Sunday evening with your workouts, food, water and weight for the week</div></div><label class="sw"><input type="checkbox" id="recap-sw"' + (p.recap === 0 ? '' : ' checked') + '><i></i></label></div></div>' +
     '<div class="card tight"><div class="row between gap12"><div><b>Download my data</b><div class="small muted" style="font-size:12px;margin-top:2px">Workouts, food, weight, measurements and water as spreadsheets (.zip)</div></div><a class="btn alt sm" href="/api/export" download>Download</a></div></div>' +
     '<div class="card"><div class="row between"><div><b>Units</b><div class="small muted" style="font-size:12px">Pounds and feet / inches</div></div><span class="badge lime">lb</span></div></div>' +
@@ -917,7 +930,7 @@ async function pageRoutine() {
   if (S.plans.indexOf(S.plan) < 0) setPlan(S.plans[0]);
   const rt = S.routine.filter((r) => r.plan === S.plan);
   setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:24px">My workouts</h1><p class="sub">Build as many as you like and pick one on the Today screen</p></div></div>' + planChips() +
-    '<div class="card">' + (rt.length ? rt.map((r, i) => '<div class="entry" style="gap:10px;' + (i === 0 ? 'border-top:0;padding-top:0' : '') + '">' + thumbFor(r.name) + '<div class="grow" style="min-width:0"><b>' + esc(r.name) + '</b><div class="small muted">' + exSub(r) + (r.category ? ' · ' + esc(r.category) : '') + '</div><button class="howlink" data-a="swap" data-m="plan" data-id="' + r.id + '" style="min-height:32px">Swap for another</button></div>' +
+    '<div class="card">' + (rt.length ? rt.map((r, i) => '<div class="entry" style="gap:10px;' + (i === 0 ? 'border-top:0;padding-top:0' : '') + '">' + thumbFor(r.name) + '<div class="grow" style="min-width:0"><b>' + esc(r.name) + '</b><div class="small muted">' + exSub(r) + (r.category ? ' · ' + esc(r.category) : '') + '</div><div class="row gap12"><button class="howlink" data-a="swap" data-m="plan" data-id="' + r.id + '" style="min-height:32px">Swap</button>' + (r.kind === 'sets' && (r.superset || (rt[i + 1] && rt[i + 1].kind === 'sets')) && !(r.superset && r.superset !== r.id) ? '<button class="howlink" data-a="rt-ss" data-id="' + r.id + '" style="min-height:32px">' + (r.superset ? 'Unpair' : 'Superset') + '</button>' : '') + '</div>' + (r.superset ? '<div class="small ssl">' + I('link') + ' Superset ' + (r.superset === r.id ? '(with next)' : '(with above)') + '</div>' : '') + '</div>' +
       '<button class="sq" style="width:38px;height:38px" data-a="rt-move" data-id="' + r.id + '" data-dir="up"' + (i === 0 ? ' disabled' : '') + ' aria-label="Move up">↑</button><button class="sq" style="width:38px;height:38px" data-a="rt-move" data-id="' + r.id + '" data-dir="down"' + (i === rt.length - 1 ? ' disabled' : '') + ' aria-label="Move down">↓</button>' + exPencil('plan', r.id).replace('width:40px;height:40px', 'width:38px;height:38px') + '</div>').join('') : '<p class="muted">No exercises yet.</p>') + '</div>' +
     addButtons('plan') + '<div class="spacer"></div>' +
     (rt.length && !S.session ? '<button class="btn block" data-a="start-workout" style="min-height:52px;margin-bottom:12px">Start this workout</button>' : '') +
@@ -979,7 +992,7 @@ const actions = {
   async setup() { try { await POST('/api/setup', { username: val('u'), password: val('p') }); boot(); } catch (e) { $('#e').textContent = e.userMessage || 'Could not create the account.'; } },
   async login() { try { await POST('/api/login', { username: val('u'), password: val('p'), remember: $('#keep') ? $('#keep').checked : true }); boot(); } catch (e) { $('#e').textContent = e.userMessage || 'Could not sign in.'; } },
   tab(el) { go(el.dataset.t); },
-  theme() { applyTheme(curTheme() === 'light' ? 'dark' : 'light'); },
+  theme() { try { localStorage.removeItem('gp_auto'); } catch (e) {} applyTheme(curTheme() === 'light' ? 'dark' : 'light'); },
   'plan-open'() { openPage(pageRoutine, 'today'); },
   'plan-edit'(el) { setPlan(el.dataset.p); openPage(pageRoutine, 'train'); },
   'plan-start'(el) { setPlan(el.dataset.p); actions['start-workout'](); },
@@ -1000,8 +1013,13 @@ const actions = {
   'start-workout'() {
     const list = S.routine.filter((r) => r.plan === S.plan); if (!list.length) return;
     const d = { uid: S.me.id, cid: 'w' + uid8(), plan: S.plan, date: todayStr(), started_at: Math.floor(Date.now() / 1000), nextId: 1, exercises: [] };
-    list.forEach((r) => { const id = d.nextId++; d.exercises.push({ id, cid: 'e' + id, routine_id: r.id, name: r.name, kind: r.kind, sets_total: r.sets_total, sets_done: 0, completed: 0, category: r.category, note: r.note, reps: r.reps, seconds: r.seconds, logs: [], last: null, best: 0 }); });
+    list.forEach((r) => { const id = d.nextId++; d.exercises.push({ id, cid: 'e' + id, routine_id: r.id, name: r.name, kind: r.kind, sets_total: r.sets_total, sets_done: 0, completed: 0, category: r.category, note: r.note, reps: r.reps, seconds: r.seconds, ss: r.superset || 0, logs: [], last: null, best: 0 }); });
     S.doc = d; bindDoc(); saveDoc(); S.focus = null; go('today'); fetchLast();
+  },
+  'start-empty'() {
+    if (S.doc && !S.doc.ended_at) return go('today');
+    S.doc = { uid: S.me.id, cid: 'w' + uid8(), plan: 'Quick workout', date: todayStr(), started_at: Math.floor(Date.now() / 1000), nextId: 1, exercises: [] };
+    bindDoc(); saveDoc(); S.focus = null; go('today');
   },
   focus(el) { S.focus = +el.dataset.id; go('today'); },
   'toggle-ex'(el) {
@@ -1024,6 +1042,13 @@ const actions = {
     } else e.logs = e.logs.filter((l) => l.set_no <= sets);
     e.sets_done = sets; e.completed = sets >= e.sets_total ? 1 : 0;
     saveDoc();
+    // Superset: go straight to the partner exercise; rest only after both are done for this round.
+    const pt = partnerOf(e);
+    if (sets > done && pt && !pt.completed && pt.sets_done < Math.min(sets, pt.sets_total)) {
+      if (timer && !(timer.kind === 'quick')) stopTimer();
+      S.focus = pt.id; toast('Superset: now ' + pt.name + ', no rest'); return go('today');
+    }
+    if (sets > done && pt && pt.id === S.focusFrom && !e.completed) { S.focus = pt.id; }
     if (sets > done && S.profile.auto_rest && !e.completed) startTimer(+el.dataset.secs, 'Rest · ' + el.dataset.name, { exId: e.id });
     else if (e.completed) { if (timer) stopTimer(); S.focus = null; toast(el.dataset.name + ' done. Nice!'); }
     go('today');
@@ -1034,6 +1059,10 @@ const actions = {
   'test-sound'() { beep(); toast('That\'s your timer sound.'); },
   async 'finish-workout'() {
     const d = S.doc, id = S.session.id; if (!d) return;
+    if (!d.exercises.some((e) => e.sets_done > 0 || e.completed)) {
+      if (!confirm('Nothing has been done yet, so there\'s nothing to save. End this workout?')) return;
+      S.doc = null; persistDoc(); bindDoc(); paintBanner(); stopTimer(); S.focus = null; return go('today');
+    }
     d.paused_sec = Math.round(sessPausedMs() / 1000); d.ended_at = Math.floor(Date.now() / 1000);
     try { localStorage.removeItem(sessKey(id)); } catch (e) {}
     stopTimer(); S.focus = null; saveDoc(); bindDoc();
@@ -1185,6 +1214,7 @@ const actions = {
   'qt-custom'() { const secs = (parseInt(val('qt-m'), 10) || 0) * 60 + (parseInt(val('qt-s'), 10) || 0); if (secs < 5) return toast('Pick at least 5 seconds.'); closeSheet(); startTimer(secs, 'Quick timer', { kind: 'quick' }); refreshAfterEx(); },
   'plan-pick'(el) { setPlan(el.dataset.p); try { localStorage.setItem('gp_pick', JSON.stringify({ d: todayStr(), p: el.dataset.p })); } catch (e) {} refreshAfterEx(); },
   'plan-new'() { newPlanSheet(false); },
+  async 'rt-ss'(el) { try { await POST('/api/routine/' + el.dataset.id + '/superset'); pageRoutine(); } catch (e) { fail(e); } },
   'plan-copy'() { newPlanSheet(true); },
   async 'plan-create'() { try { const name = val('pn-name').trim(); await POST('/api/plans', { name, copy_from: $('#pn-copy').checked ? S.plan : '' }); setPlan(name); closeSheet(); toast('Workout created. Add your exercises.'); refreshAfterEx(); } catch (e) { fail(e); } },
   async 'plan-rename'() { const n = prompt('New name for this workout:', S.plan); if (n && n.trim() && n.trim() !== S.plan) { try { await PUT('/api/plans', { old: S.plan, new: n.trim() }); setPlan(n.trim()); refreshAfterEx(); } catch (e) { fail(e); } } },
@@ -1237,7 +1267,7 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
-window.GP = { brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
+window.GP = { applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
 (function () {

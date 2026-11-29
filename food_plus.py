@@ -48,12 +48,12 @@ CREATE TABLE IF NOT EXISTS health_daily(
 """
 MIGRATIONS = (("profiles", "water_goal_oz", "INTEGER NOT NULL DEFAULT 64"),
               ("saved_meal_items", "fiber", "REAL DEFAULT 0"), ("saved_meal_items", "sugar", "REAL DEFAULT 0"),
-              ("saved_meal_items", "sodium", "REAL DEFAULT 0"))
+              ("saved_meal_items", "sodium", "REAL DEFAULT 0"), ("measurements", "bodyfat_pct", "REAL"))
 NUTS = ("calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium")
 _N = ",".join(NUTS)
 
 MEALS = ("breakfast", "lunch", "dinner", "snacks")
-MEASURES = ("waist_in", "hips_in", "chest_in", "arm_in", "thigh_in")
+MEASURES = ("waist_in", "hips_in", "chest_in", "arm_in", "thigh_in", "bodyfat_pct")
 
 
 def register(app, h):
