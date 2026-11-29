@@ -48,7 +48,8 @@ const PLAY = 'M8 5v14l11-7z', PAUSE = 'M6 4h4v16H6V4zm8 0h4v16h-4V4z';
 const HEART = 'M12 21s-7-4.5-9.5-9A5.5 5.5 0 0112 6a5.5 5.5 0 019.5 6C19 16.5 12 21 12 21z';
 const FLAME = 'M12 2c1 4-3 5-3 9a3 3 0 006 0c0-1-.3-1.8-1-2.7 3 1.2 5 4 5 7.2a7 7 0 11-14 0c0-5 4-6.5 7-13.5z';
 
-const S = { me: null, tab: 'today', foodDate: todayStr(), friendView: 'board', histMonth: todayStr().slice(0, 7), profile: null, stats: null, session: null, exercises: [], routine: [], focus: null, plans: [], plan: (function () { try { return localStorage.getItem('gp_plan') || null; } catch (e) { return null; } })(), pushOn: false, recipeFilter: 'all', openMeal: null, tr: { level: 0, minutes: 30 }, pageFn: null, doc: null, offline: false, notes: 0 };
+const TAB_NAMES = ['today', 'train', 'food', 'friends', 'me', 'progress', 'body', 'history'];
+const S = { me: null, tab: (function () { try { const t = sessionStorage.getItem('gp_tab'); return TAB_NAMES.indexOf(t) >= 0 ? t : 'today'; } catch (e) { return 'today'; } })(), foodDate: todayStr(), friendView: 'board', histMonth: todayStr().slice(0, 7), profile: null, stats: null, session: null, exercises: [], routine: [], focus: null, plans: [], plan: (function () { try { return localStorage.getItem('gp_plan') || null; } catch (e) { return null; } })(), pushOn: false, recipeFilter: 'all', openMeal: null, tr: { level: 0, minutes: 30 }, pageFn: null, doc: null, offline: false, notes: 0 };
 const ext = (n, ...a) => ((window.GPX && window.GPX[n]) ? window.GPX[n](...a) : '');
 let timer = null;
 try { timer = JSON.parse(localStorage.getItem('gp_timer') || 'null'); } catch (e) { timer = null; }
@@ -229,6 +230,7 @@ function highlight(tab) { TABS.forEach((t) => { const b = $('#nav-' + t[0]); if 
 function go(tab) {
   const p = $('#page'); if (p) { p.remove(); S.pageFn = null; }
   S.tab = tab; highlight(tab);
+  try { sessionStorage.setItem('gp_tab', tab); } catch (e) {}
   window.scrollTo(0, 0);
   const fn = { today: viewToday, train: viewTrain, food: viewFood, progress: viewProgress, friends: viewFriends, me: viewMe, body: viewBody, history: viewHistory }[tab];
   fn().then(() => ext('after', tab)).catch((e) => { if (e.message !== 'signed out') { $('#app').innerHTML = '<div class="card">Something went wrong loading this page. <button class="btn sm" data-a="reload">Reload</button></div>'; } });
@@ -1162,5 +1164,44 @@ document.addEventListener('change', async (ev) => {
 
 window.GP = { slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+// ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
+(function () {
+  if (!isStandalone() || !('ontouchstart' in window)) return;
+  const ARM = 80, MAX = 120;
+  const ind = document.createElement('div'); ind.id = 'ptr'; ind.setAttribute('aria-hidden', 'true');
+  ind.innerHTML = '<svg class="ic" viewBox="0 0 24 24"><path d="M20 12a8 8 0 11-2.34-5.66M20 4v5h-5"/></svg>';
+  document.body.appendChild(ind);
+  let y0 = null, dy = 0, busy = false;
+  const atTop = () => { const pg = $('#page'); return pg ? pg.scrollTop <= 0 : (window.scrollY || document.documentElement.scrollTop) <= 0; };
+  const paint = () => {
+    const d = Math.min(MAX, dy);
+    ind.style.transform = 'translate(-50%,' + (d - 50) + 'px) rotate(' + (d * 3) + 'deg)';
+    ind.style.opacity = Math.min(1, d / 40);
+    ind.classList.toggle('armed', dy >= ARM);
+  };
+  const reset = () => { y0 = null; dy = 0; ind.classList.remove('armed'); ind.style.transition = 'transform .2s, opacity .2s'; ind.style.transform = 'translate(-50%,-50px)'; ind.style.opacity = 0; };
+  document.addEventListener('touchstart', (e) => {
+    if (busy || e.touches.length !== 1 || $('#sheet') || !atTop()) { y0 = null; return; }
+    const tag = (document.activeElement && document.activeElement.tagName) || '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') { y0 = null; return; }
+    y0 = e.touches[0].clientY; dy = 0; ind.style.transition = 'none';
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (y0 === null) return;
+    const d = e.touches[0].clientY - y0;
+    if (d <= 0 || !atTop()) { if (dy) reset(); else y0 = null; return; }
+    dy = d * 0.55; paint();
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('touchend', () => {
+    if (y0 === null) return;
+    if (dy >= ARM) {
+      busy = true; ind.classList.add('spin'); ind.style.transition = 'transform .2s'; ind.style.transform = 'translate(-50%,' + (ARM - 50) + 'px)';
+      setTimeout(() => location.reload(), 250);
+    } else reset();
+  });
+  document.addEventListener('touchcancel', reset);
+})();
+
 boot();
 })();
