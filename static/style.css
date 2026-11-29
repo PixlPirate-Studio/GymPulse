@@ -786,3 +786,13 @@ nav button{min-height:54px;padding-top:2px}
 .recapc .ic{width:14px;height:14px;vertical-align:-2px}
 .recapc .qt{margin:12px 0 12px}
 .qt .n .of{font-size:18px;opacity:.7}
+
+/* iPhone date/time boxes: stop them overflowing, match the other fields */
+.two>*,.three>*{min-width:0}
+input[type=date],input[type=time]{-webkit-appearance:none;appearance:none;display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;text-align:left;min-height:48px;height:48px;line-height:46px;padding:0 14px}
+input[type=date]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left;margin:0}
+input[type=date]::-webkit-datetime-edit,input[type=time]::-webkit-datetime-edit{padding:0}
+/* page headers: the title shrinks a little on narrow phones so the buttons always fit */
+.ph>div:first-child{min-width:0;flex:1}
+.ph:not(.pg) h1{font-size:clamp(24px,7.2vw,32px)}
+.ph .me-av{width:46px;height:46px;font-size:18px}
