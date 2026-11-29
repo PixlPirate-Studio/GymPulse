@@ -344,8 +344,12 @@ actions['ph-del'] = async (el) => { if (confirm('Delete this photo for good?')) 
 const DAYN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 X.scheduleCard = () => {
   const sc = S.schedule || {}, today = (new Date().getDay() + 6) % 7;
-  return '<div class="lbl" style="margin:26px 0 10px">Weekly schedule</div><div class="card sched">' +
-    '<p class="small muted" style="margin:0 0 10px;line-height:1.45">Pick a workout for each day. Today will show the right one by itself.</p>' +
+  let closed = false; try { closed = localStorage.getItem('gp_sched_closed') === '1'; } catch (e) {}
+  const set = DAYN.map((d, i) => (sc[i] ? d + ': ' + (sc[i] === 'rest' ? 'Rest' : sc[i]) : '')).filter(Boolean);
+  const top = '<button class="schedhd" data-a="sched-toggle" aria-expanded="' + !closed + '"><span><b>Weekly schedule</b><span class="small muted">' + (set.length ? set.length + ' day' + (set.length === 1 ? '' : 's') + ' planned' : 'Not set up yet') + '</span></span>' + I('next', 'chev' + (closed ? '' : ' open')) + '</button>';
+  if (closed) return '<div class="card sched shut" style="margin-top:26px">' + top + (set.length ? '<p class="small muted" style="margin:8px 0 0;line-height:1.45">' + esc(set.join(' · ')) + '</p>' : '') + '</div>';
+  return '<div class="card sched" style="margin-top:26px">' + top +
+    '<p class="small muted" style="margin:10px 0 10px;line-height:1.45">Pick a workout for each day. Today will show the right one by itself.</p>' +
     DAYN.map((d, i) => '<div class="srow' + (i === today ? ' now' : '') + '"><b>' + d + '</b><select data-day="' + i + '" class="sched-sel"><option value="">Not set</option><option value="rest"' + (sc[i] === 'rest' ? ' selected' : '') + '>Rest day</option>' +
       S.plans.map((p) => '<option value="' + esc(p) + '"' + (sc[i] === p ? ' selected' : '') + '>' + esc(p) + '</option>').join('') + '</select></div>').join('') + '</div>';
 };
@@ -359,6 +363,10 @@ document.addEventListener('change', async (ev) => {
     try { await PUT('/api/prefs/planner', { recap: t.checked, tz: tzName() }); toast(t.checked ? 'Sunday recap is on.' : 'Sunday recap is off.'); } catch (e) { fail(e); }
   }
 });
+actions['sched-toggle'] = () => {
+  let closed = false; try { closed = localStorage.getItem('gp_sched_closed') === '1'; localStorage.setItem('gp_sched_closed', closed ? '0' : '1'); } catch (e) {}
+  G.refreshView();
+};
 actions['rest-anyway'] = () => { try { localStorage.setItem('gp_pick', JSON.stringify({ d: todayStr(), p: S.plan })); } catch (e) {} G.refreshView(); };
 
 // =================================================================== quick calories
@@ -434,7 +442,7 @@ X.recapCard = () => {
     try {
       const r = await GET('/api/recap?end=' + end, { quiet: true });
       if (!r.workouts && r.avg_calories == null && r.weight_change == null) return;
-      slot.innerHTML = '<button class="recapc" data-a="recap" data-end="' + end + '"><div class="row between"><b class="pct">' + (d === 6 ? 'Your week so far' : 'Last week') + '</b><span class="small" style="opacity:.8">Details ' + I('next') + '</span></div>' + recapTiles(r) + '</button>';
+      slot.innerHTML = '<button class="recapc" data-a="recap" data-end="' + end + '"><div class="row between"><b class="pct">' + (d === 6 ? 'Your week so far' : 'Last week') + '</b><span class="det">Details ' + I('next') + '</span></div>' + recapTiles(r) + '</button>';
     } catch (e) {}
   }, 0);
   return '<div id="recap-slot" style="margin-top:14px"></div>';

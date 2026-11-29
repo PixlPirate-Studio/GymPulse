@@ -445,7 +445,7 @@ async function viewToday() {
     if (isIOS() && !isStandalone()) h += '<div class="card hi tight"><b>Install ' + brand() + ' on your iPhone</b><div class="small muted" style="margin-top:4px">Tap the Share button in Safari, then "Add to Home Screen". It opens full screen and can buzz you when a rest is over.</div></div>';
     // week strip
     const names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    h += '<div class="strip">' + p.week.days.map((d, i) => '<b class="' + (d.date === todayStr() ? 'today' : '') + (d.worked ? ' worked' : '') + '">' + names[i] + '<i>' + (+d.date.slice(8)) + '</i></b>').join('') + '</div>';
+    h += '<div class="strip">' + p.week.days.map((d, i) => '<button class="sday ' + (d.date === todayStr() ? 'today' : '') + (d.worked ? ' worked' : '') + '" data-a="day-open" data-d="' + d.date + '" aria-label="See ' + d.date + '">' + names[i] + '<i>' + (+d.date.slice(8)) + '</i></button>').join('') + '</div>';
     // today's rings
     const todayDone = (p.week.days.find((x) => x.date === todayStr()) || {}).worked ? 1 : 0;
     const eaten = dy ? dy.totals.calories : 0, goalCal = dy ? dy.goals.calories : 0, left = goalCal - eaten;

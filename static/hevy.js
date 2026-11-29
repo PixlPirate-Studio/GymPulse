@@ -263,4 +263,38 @@ document.addEventListener('change', async (ev) => {
   }
   if (t.id === 'share-sw') { try { await PUT('/api/prefs/sharing', { share_lifts: t.checked }); toast(t.checked ? 'Friends can compare lifts with you.' : 'Lift comparing is off.'); } catch (e) { fail(e); } }
 });
+// ------------------------------------------------------------------ one day (tap a date on Today)
+let DAY = null;
+async function pageDay() {
+  const d = await GET('/api/day?date=' + DAY), dt = new Date(DAY + 'T12:00:00'), future = DAY > todayStr();
+  const title = DAY === todayStr() ? 'Today' : dt.toLocaleDateString(undefined, { weekday: 'long' });
+  let h = head('close-page', dt.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }), title,
+    '<div class="daynav"><button class="sq" data-a="day-step" data-n="-1" aria-label="Day before">' + I('back') + '</button><button class="sq" data-a="day-step" data-n="1" aria-label="Day after">' + I('next') + '</button></div>');
+  const left = d.calorie_goal - d.totals.calories;
+  h += '<div class="dtiles"><div><b>' + (d.totals.calories ? r0(d.totals.calories).toLocaleString() : '—') + '</b><span>calories</span></div><div><b>' + r0(d.water_oz) + '</b><span>of ' + d.water_goal_oz + ' oz water</span></div><div><b>' + (d.weight_lb != null ? lbs(d.weight_lb) : d.steps != null ? d.steps.toLocaleString() : '—') + '</b><span>' + (d.weight_lb != null ? 'lb' : 'steps') + '</span></div></div>';
+  // workouts
+  const sched = (S.schedule || {})[String((dt.getDay() + 6) % 7)];
+  h += '<div class="card"><h3>Workout</h3>';
+  if (d.sessions.length) {
+    h += d.sessions.map((s) => '<div class="row between" style="margin:2px 0 4px"><b>' + esc(s.plan || 'Workout') + '</b><span class="small muted">' + s.minutes + ' min · ' + new Date(s.started_at * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) + '</span></div>' +
+      s.exercises.map((e) => '<button class="dex mrow" ' + (e.kind === 'sets' ? 'data-a="ex-stats" data-name="' + esc(e.name) + '"' : 'disabled') + '><span class="grow"><b>' + esc(e.name) + '</b><span>' +
+        (e.kind === 'sets' ? (e.sets.length ? e.sets.map((x) => (x.weight_lb ? lbs(x.weight_lb) + '×' : '') + x.reps + (x.is_pr ? '★' : '')).join(' · ') : e.sets_done + ' of ' + e.sets_total + ' sets') : Math.round(e.seconds / 60) + ' min') + '</span></span>' + (e.kind === 'sets' ? I('next', 'go') : '') + '</button>').join('')).join('<div class="hr"></div>');
+  } else if (sched === 'rest') h += '<p class="muted">Rest day on your schedule.</p>';
+  else if (sched) h += '<p class="muted">' + (future ? 'Planned: ' : 'Scheduled but not done: ') + '<b class="soft">' + esc(sched) + '</b></p>';
+  else h += '<p class="muted">' + (future ? 'Nothing planned yet. Set up your week on Train.' : 'No workout logged.') + '</p>';
+  h += '</div>';
+  // food
+  h += '<div class="card"><div class="row between"><h3 style="margin:0">Food</h3><button class="linkbtn" data-a="day-food">Open in Food</button></div>';
+  if (d.totals.calories) {
+    h += '<p class="small muted" style="margin:4px 0 6px">' + r0(d.totals.calories).toLocaleString() + ' of ' + r0(d.calorie_goal).toLocaleString() + ' cal · ' + (left >= 0 ? r0(left).toLocaleString() + ' left' : r0(-left).toLocaleString() + ' over') + ' · P ' + r0(d.totals.protein) + 'g · C ' + r0(d.totals.carbs) + 'g · F ' + r0(d.totals.fat) + 'g</p>' +
+      ['breakfast', 'lunch', 'dinner', 'snacks'].filter((m) => d.meals[m]).map((m) => '<div class="dex"><div class="row between"><b style="text-transform:capitalize">' + m + '</b><b>' + r0(d.meals[m].calories).toLocaleString() + ' cal</b></div><span>' + esc(d.meals[m].items.join(', ')) + '</span></div>').join('');
+  } else h += '<p class="muted" style="margin-top:6px">Nothing logged.</p>';
+  h += '</div>';
+  if (d.photos) h += '<button class="btn alt block" data-a="photos">' + I('camera') + ' ' + d.photos + ' progress photo' + (d.photos === 1 ? '' : 's') + ' this day</button>';
+  setPage(h);
+}
+actions['day-open'] = (el) => { DAY = el.dataset.d; openPage(pageDay, 'today'); };
+actions['day-step'] = (el) => { DAY = shiftDate(DAY, +el.dataset.n); pageDay(); };
+actions['day-food'] = () => { S.foodDate = DAY; G.closePage(); G.go('food'); };
+
 })();

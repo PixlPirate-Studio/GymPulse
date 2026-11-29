@@ -291,6 +291,41 @@ def register(app, h):
             db().commit()
         return sent
 
+    # ---------------- one day at a glance ----------------
+    @app.get("/api/day")
+    @login_required()
+    def api_day():
+        """Everything for one date: workouts with sets, food by meal, water, weight, steps."""
+        uid, d = g.user["id"], h.valid_date(request.args.get("date"))
+        sessions = []
+        for s in rows("SELECT * FROM sessions WHERE user_id=? AND date=? AND ended_at IS NOT NULL ORDER BY started_at", (uid, d)):
+            exs = []
+            for e in rows("SELECT * FROM session_exercises WHERE session_id=? ORDER BY id", (s["id"],)):
+                if not (e["completed"] or e["sets_done"]):
+                    continue
+                sets = rows("SELECT set_no, weight_lb, reps, is_pr FROM set_logs WHERE session_exercise_id=? ORDER BY set_no", (e["id"],))
+                exs.append({"name": e["name"], "kind": e["kind"], "sets_done": e["sets_done"], "sets_total": e["sets_total"],
+                            "seconds": e["seconds"], "sets": sets})
+            if exs:
+                sessions.append({"plan": s["plan"], "minutes": round((s["duration_sec"] or 0) / 60), "exercises": exs,
+                                 "started_at": s["started_at"]})
+        food = rows("SELECT meal, name, calories, protein, carbs, fat FROM diary WHERE user_id=? AND date=? ORDER BY id", (uid, d))
+        meals = {}
+        for f in food:
+            m = meals.setdefault(f["meal"], {"calories": 0, "items": []})
+            m["calories"] += f["calories"] or 0
+            m["items"].append(f["name"])
+        tot = {k: round(sum((f[k] or 0) for f in food), 1) for k in ("calories", "protein", "carbs", "fat")}
+        w = one("SELECT oz FROM water WHERE user_id=? AND date=?", (uid, d))
+        p = one("SELECT water_goal_oz FROM profiles WHERE user_id=?", (uid,)) or {}
+        wt = one("SELECT weight_lb FROM weights WHERE user_id=? AND date=?", (uid, d))
+        hd = one("SELECT steps, distance_mi FROM health_daily WHERE user_id=? AND date=?", (uid, d))
+        ph = one("SELECT COUNT(*) AS n FROM photos WHERE user_id=? AND date=?", (uid, d))
+        return jsonify({"date": d, "sessions": sessions, "meals": meals, "totals": tot,
+                        "calorie_goal": h.goals_for(uid)["calories"], "water_oz": w["oz"] if w else 0,
+                        "water_goal_oz": p.get("water_goal_oz") or 64, "weight_lb": wt["weight_lb"] if wt else None,
+                        "steps": hd["steps"] if hd else None, "photos": ph["n"] if ph else 0})
+
     app.process_water = process_water
     h.periodic.append(process_water)
     h.features.extend(["exercise_stats", "friend_profiles", "compare", "supersets", "favorite_foods", "water_reminders"])

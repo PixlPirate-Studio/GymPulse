@@ -83,3 +83,16 @@ def test_bodyfat_measurement(app):
     c = client(app); setup_admin(c)
     m = c.post("/api/measurements", json={"date": "2026-03-02", "bodyfat_pct": 24.5, "waist_in": 40}, headers=H).get_json()
     assert m["measurements"][0]["bodyfat_pct"] == 24.5
+
+
+def test_day_summary(app):
+    c = client(app); setup_admin(c)
+    workout(c, "d1", "2026-03-02", 100, 10)
+    c.post("/api/diary/quick", json={"date": "2026-03-02", "meal": "lunch", "calories": 600, "name": "Sandwich"}, headers=H)
+    c.post("/api/water", json={"date": "2026-03-02", "add_oz": 24}, headers=H)
+    c.post("/api/weight", json={"weight_lb": 250, "date": "2026-03-02"}, headers=H)
+    d = c.get("/api/day?date=2026-03-02").get_json()
+    assert d["sessions"][0]["exercises"][0]["name"] == "Leg Press" and len(d["sessions"][0]["exercises"][0]["sets"]) == 3
+    assert d["meals"]["lunch"]["items"] == ["Sandwich"] and d["totals"]["calories"] == 600
+    assert d["water_oz"] == 24 and d["weight_lb"] == 250
+    assert c.get("/api/day?date=2026-03-03").get_json()["sessions"] == []

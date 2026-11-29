@@ -869,3 +869,26 @@ input[type=date]::-webkit-datetime-edit,input[type=time]::-webkit-datetime-edit{
 .badge.ssb,.ssl{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .badge.ssb .ic,.ssl .ic{display:inline-block;flex:none}
 .howlink{white-space:nowrap}
+
+/* tappable week strip */
+.strip button.sday{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:66px;border-radius:18px;background:var(--card);font-size:13px;font-weight:500;color:var(--soft);position:relative;border:0;padding:0;font-family:var(--font);cursor:pointer}
+.strip button.sday i{font-style:normal;font-size:19px;font-weight:700;color:var(--text)}
+.strip button.sday.today{background:var(--sel);color:var(--onsel)}.strip button.sday.today i{color:var(--onsel)}
+.strip button.sday.worked:after{content:'';position:absolute;bottom:7px;width:5px;height:5px;border-radius:50%;background:var(--P2)}
+.strip button.sday.today.worked:after{background:var(--onsel)}
+.strip button.sday:active{transform:scale(.95)}
+/* recap Details link */
+.recapc .det{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;font-size:14px;opacity:.85}
+.recapc .det .ic{width:14px;height:14px;display:inline-block}
+/* collapsible schedule */
+.schedhd{display:flex;align-items:center;justify-content:space-between;width:100%;background:none;border:0;padding:0;color:var(--text);font-family:var(--font);text-align:left;cursor:pointer}
+.schedhd>span{display:flex;flex-direction:column;gap:2px}
+.schedhd b{font-size:17px}
+.schedhd .chev{width:20px;height:20px;color:var(--muted);transition:transform .2s;transform:rotate(90deg)}
+.schedhd .chev:not(.open){transform:rotate(0deg)}
+/* day page */
+.dtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.dtiles div{background:var(--card);border-radius:18px;padding:12px;text-align:center}
+.dtiles b{display:block;font-family:var(--display);font-weight:400;font-size:20px}.dtiles span{font-size:12px;color:var(--muted)}
+.dex{padding:8px 0;border-top:1px solid var(--border)}
+.dex b{display:block;font-size:15px;color:var(--text)}.dex>span,.dex .grow>span{display:block;font-size:13px;color:var(--muted)}.dex .grow{color:var(--text)}
