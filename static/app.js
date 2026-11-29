@@ -180,7 +180,7 @@ async function boot() {
 // The app name in two colors: "Gym" in purple, "Pulse" in white (black in light mode).
 const brand = (name) => (!name || /^gympulse$/i.test(name.trim())) ? '<span class="brand"><span>Gym</span>Pulse</span>' : esc(name);
 const LOGO = '<img class="logo" src="/static/icons/icon.svg?v=2" alt="GymPulse">';
-const UHINT = '<div class="hint">No spaces. It can be the same as your name, like <b id="u-ex">jared</b>.</div>';
+const UHINT = '<div class="hint">No spaces. It can be the same as your name, like <b id="u-ex">johndoe</b>.</div>';
 function renderAuth(setup) {
   $('#nav').hidden = true;
   $('#app').innerHTML = '<div class="center login">' + LOGO + '<h1 class="title" style="font-size:28px">' + brand() + '</h1>' +

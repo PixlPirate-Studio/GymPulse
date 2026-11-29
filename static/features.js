@@ -264,7 +264,7 @@ X.invite = async function (token) {
     '<div class="card"><div class="field"><label>Your name (friends see this)</label><input id="iv-name" maxlength="30" autocomplete="name"></div><div class="field"><label>Username (for signing in)</label><input id="iv-user" autocapitalize="none" autocomplete="username" autocorrect="off" spellcheck="false">' + G.UHINT + '</div><div class="field"><label>Password (8+ characters)</label><input id="iv-pw" type="password" autocomplete="new-password"></div><div class="err" id="e"></div><button class="btn block" data-a="inv-accept" data-t="' + esc(token) + '">Create my account</button></div></div>';
   // Show their own name as the example, written the way a username can be.
   const nm = $('#iv-name'), ex = $('#u-ex');
-  if (nm && ex) nm.addEventListener('input', () => { const u = nm.value.toLowerCase().replace(/\s+/g, '').replace(/[^a-z0-9_.-]/g, '').slice(0, 24); ex.textContent = u.length >= 3 ? u : 'jared'; });
+  if (nm && ex) nm.addEventListener('input', () => { const u = nm.value.toLowerCase().replace(/\s+/g, '').replace(/[^a-z0-9_.-]/g, '').slice(0, 24); ex.textContent = u.length >= 3 ? u : 'johndoe'; });
 };
 actions['inv-home'] = () => { history.replaceState(null, '', '/'); location.reload(); };
 actions['inv-accept'] = async (el) => {
