@@ -11,20 +11,21 @@ from flask import g, jsonify, request
 SCHEMA = ""
 
 LEVELS = [
-    {"name": "Just starting", "desc": "First few weeks. Light weights and plenty of rest.", "sets": 2, "rest": 90, "reps": "10-12", "plank": 20},
+    {"name": "Just starting", "desc": "Your very first weeks. Seated machines only, light weight, lots of rest.", "sets": 3, "rest": 75, "reps": "10-12", "plank": 20},
     {"name": "Getting comfortable", "desc": "You know the basics. A little heavier.", "sets": 3, "rest": 75, "reps": "10-12", "plank": 30},
     {"name": "Ready for more", "desc": "Steady for a few months. Heavier, shorter rests.", "sets": 3, "rest": 60, "reps": "8-12", "plank": 45},
 ]
 LENGTHS = (20, 30, 45, 60)
 
-# Most important first: legs, push, pull, core, then the rest of the body.
+# Most important first: legs, push, pull, then the rest. Level 0 is seated machines only: no floor work, planks,
+# lunges or squats, so a first-ever visit is easy on the body and easy to learn.
 SLOTS = {
-    0: ["leg-press", "chest-press", "lat-pulldown", "plank", "glute-bridge", "shoulder-press", "seated-row", "leg-curl", "calf-raise", "crunch"],
+    0: ["leg-press", "chest-press", "lat-pulldown", "seated-row", "shoulder-press", "leg-curl", "leg-extension", "triceps-pushdown", "calf-raise"],
     1: ["goblet-squat", "db-bench", "db-row", "plank", "rdl", "db-shoulder-press", "lat-pulldown", "lunge", "bicep-curl", "triceps-pushdown"],
     2: ["goblet-squat", "db-bench", "db-row", "plank", "rdl", "db-shoulder-press", "lat-pulldown", "lunge", "pushup", "bicep-curl"],
 }
 GROUP = {"leg-press": "Legs", "goblet-squat": "Legs", "lunge": "Legs", "rdl": "Legs", "glute-bridge": "Legs",
-         "leg-curl": "Legs", "calf-raise": "Legs", "chest-press": "Chest", "db-bench": "Chest", "pushup": "Chest",
+         "leg-curl": "Legs", "leg-extension": "Legs", "calf-raise": "Legs", "chest-press": "Chest", "db-bench": "Chest", "pushup": "Chest",
          "lat-pulldown": "Back", "seated-row": "Back", "db-row": "Back", "shoulder-press": "Shoulders",
          "db-shoulder-press": "Shoulders", "bicep-curl": "Arms", "triceps-pushdown": "Arms", "plank": "Core", "crunch": "Core"}
 ORDER = ["Legs", "Chest", "Back", "Shoulders", "Arms", "Core"]
@@ -49,7 +50,8 @@ def make(level, minutes):
             return lv["plank"] + 45
         return nsets * (40 + lv["rest"]) + 60
 
-    used = warm + cool
+    fin = 0 if minutes < 45 else (480 if minutes == 45 else 600)  # easy cardio finisher on longer visits
+    used = warm + cool + fin
     picked = []
     for slug in SLOTS[level]:
         c = cost(slug)
@@ -72,6 +74,8 @@ def make(level, minutes):
             add(slug, kind="timed", sets_total=0, seconds=lv["plank"], reps="", note="Hold a straight line. Stop if it hurts.")
         else:
             add(slug, kind="sets", sets_total=nsets, reps=lv["reps"], seconds=lv["rest"])
+    if fin:
+        add("elliptical", kind="timed", sets_total=0, seconds=fin, reps="", note="Steady and easy. You should be able to talk.")
     add("stretch", kind="timed", sets_total=0, seconds=cool, reps="")
     return out, used, nsets
 

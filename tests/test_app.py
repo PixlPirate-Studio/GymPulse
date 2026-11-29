@@ -407,8 +407,10 @@ def test_programs_preview_and_build(app):
             r = c.get("/api/programs/preview?level=%d&minutes=%d" % (level, minutes))
             assert r.status_code == 200
             d = r.get_json()
-            for g in ("Legs", "Chest", "Back", "Core"):
+            for g in ("Legs", "Chest", "Back"):
                 assert g in d["groups"]
+            if level == 0:
+                assert not {"glute-bridge", "plank", "crunch", "lunge", "goblet-squat", "pushup"} & {e["slug"] for e in d["exercises"]}
             assert abs(d["est_min"] - minutes) <= 8
     r = c.post("/api/programs/build", json={"level": 1, "minutes": 30}, headers=H)
     assert r.status_code == 200

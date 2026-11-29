@@ -462,6 +462,7 @@ async function viewToday() {
         '<h3 style="margin:5px 0 0;font-size:18px;font-weight:800;line-height:1.2">' + esc(e.name) + '</h3><p class="small soft" style="margin-top:3px;font-size:13px">' + exSub(e) + '</p>' + (x.note ? '<p class="small muted" style="margin-top:2px;font-size:12px">' + esc(x.note) + '</p>' : '') + '</div>' + exPencil('session', e.id) + '</div>';
       const csl = slugFor(e.name);
       if (csl) h += '<div class="cursfig">' + window.GPAnim.stage(csl, { name: e.name }) + '</div><button class="howlink" data-a="howto" data-name="' + esc(e.name) + '">How to do this ' + I('next').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + '</button>';
+      h += '<button class="howlink" style="margin-left:16px" data-a="swap" data-m="session" data-id="' + e.id + '">' + I('edit').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + ' Swap</button>';
       if (e.kind === 'sets') {
         h += '<div class="setrow">';
         for (let n = 1; n <= e.sets_total; n++) h += '<button class="setbtn' + (n <= e.sets_done ? ' on' : '') + '" data-a="set" data-id="' + e.id + '" data-n="' + n + '" data-done="' + e.sets_done + '" data-secs="' + x.secs + '" data-name="' + esc(e.name) + '">' + (n <= e.sets_done ? I('check') : '<span class="o"></span>') + 'Set ' + n + '</button>';
@@ -506,6 +507,7 @@ function renderExForm() {
   const chips = timed ? [[60, '1 min'], [300, '5 min'], [600, '10 min'], [900, '15 min'], [1200, '20 min'], [1800, '30 min'], [2700, '45 min'], [3600, '60 min']] : [[30, '0:30'], [45, '0:45'], [60, '1:00'], [75, '1:15'], [90, '1:30'], [120, '2:00'], [180, '3:00']];
   const title = edit ? 'Edit exercise' : exCtx.mode === 'plan' ? 'Add to ' + esc(S.plan) : 'Add to this workout';
   sheet('<h2 class="title" style="font-size:22px">' + title + '</h2><p class="sub" style="margin-bottom:14px">Any machine, exercise or timer you like.</p>' +
+    (edit ? '<button class="btn alt block" data-a="swap" data-m="' + exCtx.mode + '" data-id="' + exCtx.id + '" style="margin-bottom:14px">Swap for a different exercise</button>' : '') +
     '<div class="field"><label>Name</label><input id="ex-name" placeholder="e.g. Leg Curl Machine, Treadmill, Plank" value="' + esc(d.name) + '"></div>' +
     '<div class="field"><label>Type</label><div class="seg"><button data-a="ex-kind" data-k="sets" class="' + (timed ? '' : 'on') + '">Sets &amp; reps</button><button data-a="ex-kind" data-k="timed" class="' + (timed ? 'on' : '') + '">Timed</button></div></div>' +
     (timed ? '' : '<div class="two"><div class="field"><label>Sets</label><input id="ex-sets" class="inputmono" type="number" inputmode="numeric" min="1" max="20" value="' + esc(d.sets) + '"></div><div class="field"><label>Reps (optional)</label><input id="ex-reps" class="inputmono" placeholder="10-12" value="' + esc(d.reps) + '"></div></div>') +
@@ -517,6 +519,19 @@ function renderExForm() {
     (exCtx.mode === 'session' && (!edit || exCtx.routineId) ? '<label class="check" style="margin-bottom:14px"><input type="checkbox" id="ex-save"> ' + (edit ? 'Also update it in my saved workout' : 'Also save it to my ' + esc(S.plan) + ' workout') + '</label>' : '') +
     '<button class="btn block" data-a="ex-save">' + (edit ? 'Save changes' : 'Add exercise') + '</button>' +
     (edit ? '<div class="spacer" style="height:8px"></div><button class="btn danger block" data-a="ex-delete">' + (exCtx.mode === 'plan' ? 'Delete exercise' : 'Remove from this workout') + '</button>' : ''));
+}
+let swapCtx = null;
+function swapSheet() {
+  const c = swapCtx, ex = (c.mode === 'plan' ? S.routine : S.exercises).find((x) => x.id === +c.id); if (!ex) return;
+  const cur = slugFor(ex.name), grp = cur && window.GPAnim ? window.GPAnim.groups(cur)[0] : null;
+  const have = (c.mode === 'plan' ? S.routine.filter((r) => r.plan === ex.plan) : S.exercises).map((r) => nrm(r.name));
+  let list = (GUIDE || []).filter((x) => x.slug !== cur && have.indexOf(nrm(x.name)) < 0);
+  const same = grp ? list.filter((x) => window.GPAnim.has(x.slug) && window.GPAnim.groups(x.slug)[0] === grp) : [];
+  const shown = c.all || !same.length ? list : same;
+  sheet('<h2 class="title" style="font-size:22px">Swap ' + esc(ex.name) + '</h2><p class="sub" style="margin-bottom:12px">' + (shown === same ? 'Other ' + esc(grp.toLowerCase()) + ' exercises. Tap one to use it instead.' : 'Tap an exercise to use it instead.') + '</p>' +
+    (shown.length ? shown.map((x) => '<div class="xrow" data-a="swap-pick" data-slug="' + x.slug + '">' + (window.GPAnim && window.GPAnim.has(x.slug) ? window.GPAnim.thumb(x.slug, { name: x.name, animate: false }) : '<div class="athumb"></div>') + '<div class="grow" style="min-width:0"><b>' + esc(x.name) + '</b><div class="xm">' + (x.kind === 'timed' ? mmss(x.seconds) + ' timer' : x.sets_total + ' sets of ' + esc(x.reps)) + '</div><div class="xf">' + esc(x.muscles) + '</div></div>' + I('next', 'go') + '</div>').join('') : '<p class="muted">Nothing else to pick from.</p>') +
+    (shown === same ? '<button class="btn alt block" data-a="swap-all" style="margin-bottom:4px">Show every exercise</button>' : '') +
+    (c.mode === 'session' && ex.routine_id ? '<label class="check" style="margin:10px 0 4px"><input type="checkbox" id="swap-save" checked> Also change it in my saved workout</label>' : ''));
 }
 function refreshAfterEx() { if (S.pageFn) S.pageFn(); else go('today'); }
 function quickTimerSheet() {
@@ -539,7 +554,7 @@ function motivation(p) {
 }
 
 // ---------- Train (pick level + length) ----------
-const LVL_TXT = [['Just starting', 'Mostly machines, light weight and extra rest. 2 sets each.'], ['Getting comfortable', 'Machines and free weights. 3 sets, a little less rest.'], ['Ready for more', 'More free weights and bodyweight moves. Shorter rests.']];
+const LVL_TXT = [['Just starting', 'Your very first weeks. Seated machines only, light weight and plenty of rest.'], ['Getting comfortable', 'Machines and free weights. 3 sets, a little less rest.'], ['Ready for more', 'More free weights and bodyweight moves. Shorter rests.']];
 const exMeta = (e) => e.kind === 'timed' ? mmss(e.seconds) + ' timer' : e.sets_total + ' sets of ' + esc(e.reps);
 async function viewTrain() {
   await loadToday();
@@ -833,7 +848,7 @@ async function pageRoutine() {
   if (S.plans.indexOf(S.plan) < 0) setPlan(S.plans[0]);
   const rt = S.routine.filter((r) => r.plan === S.plan);
   setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:24px">My workouts</h1><p class="sub">Build as many as you like and pick one on the Today screen</p></div></div>' + planChips() +
-    '<div class="card">' + (rt.length ? rt.map((r, i) => '<div class="entry" style="gap:10px;' + (i === 0 ? 'border-top:0;padding-top:0' : '') + '">' + thumbFor(r.name) + '<div class="grow" style="min-width:0"><b>' + esc(r.name) + '</b><div class="small muted">' + exSub(r) + (r.category ? ' · ' + esc(r.category) : '') + '</div></div>' +
+    '<div class="card">' + (rt.length ? rt.map((r, i) => '<div class="entry" style="gap:10px;' + (i === 0 ? 'border-top:0;padding-top:0' : '') + '">' + thumbFor(r.name) + '<div class="grow" style="min-width:0"><b>' + esc(r.name) + '</b><div class="small muted">' + exSub(r) + (r.category ? ' · ' + esc(r.category) : '') + '</div><button class="howlink" data-a="swap" data-m="plan" data-id="' + r.id + '" style="min-height:32px">Swap for another</button></div>' +
       '<button class="sq" style="width:38px;height:38px" data-a="rt-move" data-id="' + r.id + '" data-dir="up"' + (i === 0 ? ' disabled' : '') + ' aria-label="Move up">↑</button><button class="sq" style="width:38px;height:38px" data-a="rt-move" data-id="' + r.id + '" data-dir="down"' + (i === rt.length - 1 ? ' disabled' : '') + ' aria-label="Move down">↓</button>' + exPencil('plan', r.id).replace('width:40px;height:40px', 'width:38px;height:38px') + '</div>').join('') : '<p class="muted">No exercises yet.</p>') + '</div>' +
     addButtons('plan') + '<div class="spacer"></div>' +
     (rt.length && !S.session ? '<button class="btn block" data-a="start-workout" style="min-height:52px;margin-bottom:12px">Start this workout</button>' : '') +
@@ -1065,6 +1080,24 @@ const actions = {
   async 'ex-delete'() {
     if (!confirm(exCtx.mode === 'plan' ? 'Delete this exercise from the workout?' : 'Remove this exercise from today\'s workout?')) return;
     try { if (exCtx.mode === 'plan') await DEL('/api/routine/' + exCtx.id); else { S.doc.exercises = S.doc.exercises.filter((x) => x.id !== exCtx.id); bindDoc(); saveDoc(); } closeSheet(); refreshAfterEx(); } catch (e) { fail(e); }
+  },
+  async swap(el) { await loadGuide(); swapCtx = { mode: el.dataset.m, id: el.dataset.id, all: false }; swapSheet(); },
+  'swap-all'() { swapCtx.all = true; swapSheet(); },
+  async 'swap-pick'(el) {
+    const c = (await GET('/api/exercise-guide/' + el.dataset.slug)).card, x = swapCtx;
+    const timed = c.kind === 'timed', body = { name: c.name, category: c.category, kind: c.kind, sets_total: timed ? 0 : c.sets_total, reps: timed ? '' : c.reps, seconds: c.seconds, note: c.tip };
+    try {
+      if (x.mode === 'plan') await PUT('/api/routine/' + x.id, body);
+      else {
+        const e = docEx(x.id); if (!e) return;
+        const save = !!($('#swap-save') && $('#swap-save').checked);
+        Object.assign(e, { name: body.name, category: body.category, kind: body.kind, sets_total: body.sets_total, reps: body.reps, seconds: body.seconds, note: body.note, sets_done: 0, completed: 0, logs: [], last: null, best: 0 });
+        saveDoc(); if (save && e.routine_id) { try { await PUT('/api/routine/' + e.routine_id, body, { quiet: true, noqueue: true }); } catch (err) {} }
+        fetchLast();
+      }
+      closeSheet(); toast('Swapped to ' + c.name + '.');
+      if (S.pageFn) S.pageFn(); else go('today');
+    } catch (e) { fail(e); }
   },
   'quick-timer'() { quickTimerSheet(); },
   'qt-go'(el) { closeSheet(); startTimer(+el.dataset.s, 'Quick timer', { kind: 'quick' }); refreshAfterEx(); },
