@@ -363,14 +363,18 @@ function docFromServer(act) {
 }
 async function loadToday() {
   if (!S.doc) S.doc = loadDoc();
-  const calls = [GET('/api/profile'), GET('/api/routine'), GET('/api/progress?today=' + todayStr())];
+  const calls = [GET('/api/profile'), GET('/api/routine'), GET('/api/progress?today=' + todayStr()), GET('/api/schedule', { quiet: true }).catch(() => ({ days: {} }))];
   if (!S.doc) calls.push(GET('/api/session/active', { quiet: true }).catch(() => ({ session: null, exercises: [] })));
-  const [prof, rt, prog, act] = await Promise.all(calls);
+  const [prof, rt, prog, sch, act] = await Promise.all(calls);
+  S.schedule = sch.days || {};
   S.profile = prof.profile; S.stats = prof.stats; S.routine = rt.routine; S.plans = rt.plans; S.prog = prog;
   if (!S.doc && act && act.session) { S.doc = docFromServer(act); persistDoc(); }
   bindDoc();
   if (S.doc && S.doc.dirty) syncSoon();
   if (S.plans.indexOf(S.plan) < 0) setPlan(S.plans[0]);
+  // Weekly schedule picks today's workout, unless you picked a different one yourself today.
+  const planned = todayPlan();
+  if (planned && planned !== 'rest' && S.plans.indexOf(planned) >= 0 && pickedToday() === null && !S.doc) setPlan(planned);
   await loadGuide();
 }
 const nrm = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -389,7 +393,7 @@ const e1rm = (w, r) => (w > 0 && r > 0 ? w * (1 + r / 30) : 0);
 async function fetchLast() {
   const d = S.doc; if (!d) return;
   await Promise.all(d.exercises.filter((e) => e.kind === 'sets' && !e.last).map(async (e) => {
-    try { const r = await GET('/api/exercise-history?name=' + encodeURIComponent(e.name), { quiet: true }); e.last = r.last; e.best = r.best_e1rm || 0; } catch (x) {}
+    try { const r = await GET('/api/exercise-history?name=' + encodeURIComponent(e.name), { quiet: true }); e.last = r.last; e.best = r.best_e1rm || 0; e.suggest = r.suggest || null; } catch (x) {}
   }));
   persistDoc(); if (S.tab === 'today' && !S.pageFn && S.doc === d && !d.ended_at && !(document.activeElement && document.activeElement.tagName === 'INPUT')) go('today');
 }
@@ -398,6 +402,9 @@ const exSub = (e) => e.kind === 'timed' ? mmss(e.seconds) + ' timer' : e.sets_to
 const exPencil = (mode, id) => '<button class="sq" style="width:40px;height:40px" data-a="ex-edit" data-m="' + mode + '" data-id="' + id + '" aria-label="Edit exercise">' + I('edit') + '</button>';
 const addButtons = (mode) => '<button class="btn dashed block" data-a="ex-add" data-m="' + mode + '">' + I('plus') + ' Add custom machine / timer</button><div style="height:8px"></div><button class="btn dashed block" data-a="quick-timer" style="min-height:48px">' + I('clock') + ' Quick countdown timer</button>';
 const planChips = () => '<div class="chips" style="flex-wrap:wrap;overflow:visible">' + S.plans.map((p) => '<button data-a="plan-pick" data-p="' + esc(p) + '" class="' + (p === S.plan ? 'on' : '') + '">' + esc(p) + '</button>').join('') + '<button data-a="plan-new">+ New workout</button></div>';
+const dow = (d) => ((d || new Date()).getDay() + 6) % 7;   // Monday = 0
+const todayPlan = () => (S.schedule || {})[String(dow())] || null;
+const pickedToday = () => { try { const v = JSON.parse(localStorage.getItem('gp_pick') || 'null'); return v && v.d === todayStr() ? v.p : null; } catch (e) { return null; } };
 function setPlan(p) { S.plan = p; try { localStorage.setItem('gp_plan', p); } catch (e) {} }
 const streakPill = (n) => n > 0 ? '<span class="pill">' + IF(FLAME) + n + '-day streak</span>' : '<span></span>';
 const startLink = () => '<a href="#" data-a="guide" style="display:flex;align-items:center;gap:6px;min-height:44px;font-size:13px;color:var(--cyan);font-weight:700;text-decoration:none">New here? Start here ' + I('next').replace('class="ic ', 'style="width:14px;height:14px;stroke-width:2.6" class="ic ') + '</a>';
@@ -411,10 +418,12 @@ function setLogBlock(e) {
   const next = Math.min(e.sets_total, e.sets_done + 1), logs = e.logs || [];
   const prevLog = logs.find((l) => l.set_no === next) || logs.find((l) => l.set_no === e.sets_done) || {};
   const ls = (e.last && e.last.sets) || [], lastSet = ls.find((l) => l.set_no === next) || ls[ls.length - 1] || {};
-  const w = prevLog.weight_lb != null ? prevLog.weight_lb : (lastSet.weight_lb || ''), r = prevLog.reps != null ? prevLog.reps : (lastSet.reps || '');
+  const sug = !logs.length && e.suggest ? e.suggest : null;
+  const w = prevLog.weight_lb != null ? prevLog.weight_lb : sug ? sug.weight_lb : (lastSet.weight_lb || ''), r = prevLog.reps != null ? prevLog.reps : (lastSet.reps || '');
   let h = '<div class="logbox"><div class="eyebrow" style="font-size:10px">Set ' + next + ' · what did you lift?</div><div class="row gap8" style="margin-top:6px">' +
-    '<div class="field" style="margin:0;flex:1"><label>Weight (lb)</label><input id="lw" class="inputmono" type="number" inputmode="decimal" step="0.5" min="0" placeholder="0" value="' + esc(w === 0 ? '' : w) + '"></div>' +
-    '<div class="field" style="margin:0;flex:1"><label>Reps</label><input id="lr" class="inputmono" type="number" inputmode="numeric" min="0" placeholder="0" value="' + esc(r === 0 ? '' : r) + '"></div></div>' + lastLine(e);
+    '<div class="field" style="margin:0;flex:1"><label>Weight (lb) <button class="platelink" data-a="plates" data-from="lw">Plates</button></label><input id="lw" class="inputmono" type="number" inputmode="decimal" step="0.5" min="0" placeholder="0" value="' + esc(w === 0 ? '' : w) + '"></div>' +
+    '<div class="field" style="margin:0;flex:1"><label>Reps</label><input id="lr" class="inputmono" type="number" inputmode="numeric" min="0" placeholder="0" value="' + esc(r === 0 ? '' : r) + '"></div></div>' + lastLine(e) +
+    (sug ? '<div class="goup">' + IF(FLAME) + '<span>You hit every rep the last 2 times at ' + lbs(sug.from) + ' lb. <b>Try ' + lbs(sug.weight_lb) + ' lb today.</b> If you can\'t get ' + (sug.reps || 'all your') + ' reps, go back down.</span></div>' : '');
   if (logs.length) h += '<div class="loglist">' + logs.slice().sort((a, b) => a.set_no - b.set_no).map((l) => '<span class="logchip' + (l.pr ? ' pr' : '') + '">' + (l.pr ? '★ ' : '') + 'Set ' + l.set_no + ': ' + (l.weight_lb ? lbs(l.weight_lb) + ' lb × ' : '') + l.reps + '</span>').join('') + '</div>';
   return h + (slugFor(e.name) ? '' : '<button class="howto" data-a="howto" data-name="' + esc(e.name) + '">How to do this</button>') + '</div>';
 }
@@ -443,7 +452,10 @@ async function viewToday() {
     h += '<div class="rings"><svg viewBox="0 0 128 128" aria-hidden="true">' + ring(56, todayDone, 'var(--ring1)') + ring(42, goalCal ? eaten / goalCal : 0, 'var(--ring2)') + ring(28, ozGoal ? oz / ozGoal : 0, 'var(--ring3)') + '</svg>' +
       '<div><h3>Today\'s rings</h3><div class="rl"><span style="background:var(--ring1)"></span>Workout · ' + todayDone + ' of 1<br><span style="background:var(--ring2)"></span>Food · ' + (dy ? r0(Math.abs(left)).toLocaleString() + ' cal ' + (left < 0 ? 'over' : 'left') : 'not set') + '<br><span style="background:var(--ring3)"></span>Water · ' + r0(oz) + ' of ' + ozGoal + ' oz</div></div></div>';
     h += '<div id="rest-slot">' + (timer ? timerPanel() : '') + '</div>';
-    if (list.length) {
+    const restDay = todayPlan() === 'rest' && pickedToday() === null;
+    if (restDay) {
+      h += '<div class="wk rest"><div class="eyebrow">Today</div><h2>Rest day</h2><div class="s">Muscles grow while you rest. A walk or some stretching is a great bonus.</div><button class="btn alt sm" data-a="rest-anyway" style="margin-top:14px">Work out anyway</button></div>';
+    } else if (list.length) {
       const gs = []; list.forEach((r) => { const sl = slugFor(r.name); if (sl) window.GPAnim.groups(sl).forEach((g) => { if (gs.indexOf(g) < 0) gs.push(g); }); });
       const gsorted = (window.GPAnim ? window.GPAnim.order : gs).filter((g) => gs.indexOf(g) >= 0);
       h += '<button class="wk" data-a="plan-open"><div class="eyebrow">Today\'s workout</div><h2>' + esc(S.plan) + '</h2><div class="s">' + list.length + ' exercises · about ' + planMin(list) + ' min</div>' +
@@ -454,7 +466,8 @@ async function viewToday() {
     h += '<div class="qt"><button class="c2" data-a="water-quick">' + I('drop') + '<span><b>+ 8 oz</b><small>Add water</small></span></button>' +
       '<button class="c1" data-a="add-food" data-meal="' + defaultMeal() + '">' + I('food') + '<span><b>Log food</b><small>' + (dy ? r0(Math.abs(left)).toLocaleString() + (left < 0 ? ' over' : ' left') : 'Food diary') + '</small></span></button>' +
       '<button class="c3" data-a="quick-timer">' + I('clock') + '<span><b>Timer</b><small>Countdown</small></span></button></div>';
-    h += list.length ? '<button class="btn block big" data-a="start-workout">' + IF(PLAY) + 'Start workout</button>' : '<button class="btn block big" data-a="tab" data-t="train">Plan my workout</button>';
+    if (!restDay) h += list.length ? '<button class="btn block big" data-a="start-workout">' + IF(PLAY) + 'Start workout</button>' : '<button class="btn block big" data-a="tab" data-t="train">Plan my workout</button>';
+    h += ext('recapCard');
     setApp(h); ensureTick(); return;
   }
 
@@ -593,7 +606,8 @@ async function viewTrain() {
   h += '<button class="btn alt block" data-a="train-build" style="margin-top:10px;min-height:48px;font-size:15px">Just save it as my workout</button>';
   const mine = S.plans.map((n) => ({ n, list: S.routine.filter((r) => r.plan === n) }));
   h += '<div class="lbl" style="margin:26px 0 10px">My workouts</div>' + mine.map((m) => '<div class="card tight"><div class="row between gap8"><div style="min-width:0"><b>' + esc(m.n) + '</b><div class="small muted">' + m.list.length + ' exercises · about ' + planMin(m.list) + ' min</div></div><div class="row gap6"><button class="btn alt sm" data-a="plan-edit" data-p="' + esc(m.n) + '">Edit</button><button class="btn sm" data-a="plan-start" data-p="' + esc(m.n) + '"' + (m.list.length && !S.session ? '' : ' disabled') + '>Start</button></div></div></div>').join('');
-  h += '<button class="btn alt block" data-a="lib" style="margin-top:6px;min-height:48px;font-size:15px">Browse all exercises</button>';
+  h += ext('scheduleCard');
+  h += '<div class="row gap8" style="margin-top:6px"><button class="btn alt" data-a="lib" style="flex:1;min-height:48px;font-size:15px">All exercises</button><button class="btn alt" data-a="plates" style="flex:1;min-height:48px;font-size:15px">Plate calculator</button></div>';
   setApp(h);
 }
 
@@ -603,8 +617,8 @@ async function viewMe() {
   const row = (ic, k, t, sub, a) => '<button class="grow2" data-a="' + a + '"><span class="ci ' + k + '">' + I(ic) + '</span><span class="grow" style="min-width:0"><b>' + t + '</b><span class="m">' + sub + '</span></span>' + I('next', 'go') + '</button>';
   let h = '<div class="prof"><div class="me-av">' + esc(S.me.name[0].toUpperCase()) + '</div><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div></div>';
   h += '<div class="qt stat ctr"><div class="c1"><span class="n">' + prog.streak + '</span><small>day streak</small></div><div class="c2"><span class="n">' + prog.week.workouts + '/' + (prog.workouts_per_week || 3) + '</span><small>this week</small></div><div class="c3"><span class="n">' + prog.total_sessions + '</span><small>sessions</small></div></div>';
-  h += '<div class="grp">' + row('progress', 'k3', 'Progress', 'Weight chart, weekly goals', 'tab" data-t="progress') + row('body', 'k3', 'Body &amp; goals', 'Height, weight, calories', 'tab" data-t="body') + row('camera', 'k3', 'Progress photos', 'Private photos with date, weight and notes', 'photos') + row('history', 'k3', 'History', 'Past workouts', 'tab" data-t="history') + '</div>';
-  h += '<div class="grp">' + row('dumb', 'k3', 'My workouts', 'Rename, reorder, edit', 'routine') + row('play', 'k3', 'Exercise library', 'Animated how-to for every move', 'lib') + row('clock', 'k3', 'Start here', 'Gym words and how hard it should feel', 'guide') + row('gear', 'k3', 'Settings', 'Alerts, reminders' + (S.me.role === 'admin' ? ', users' : ''), 'settings') + '</div>';
+  h += '<div class="grp">' + row('progress', 'k3', 'Progress', 'Weight chart, weekly goals', 'tab" data-t="progress') + row('body', 'k3', 'Body &amp; goals', 'Height, weight, calories', 'tab" data-t="body') + row('camera', 'k3', 'Progress photos', 'Private photos with date, weight and notes', 'photos') + row('history', 'k3', 'History', 'Past workouts', 'tab" data-t="history') + row('clock', 'k3', 'Weekly recap', 'Your last 7 days at a glance', 'recap') + '</div>';
+  h += '<div class="grp">' + row('dumb', 'k3', 'My workouts', 'Rename, reorder, edit', 'routine') + row('play', 'k3', 'Exercise library', 'Animated how-to for every move', 'lib') + row('dumb', 'k3', 'Plate calculator', 'Which plates go on the bar', 'plates') + row('clock', 'k3', 'Start here', 'Gym words and how hard it should feel', 'guide') + row('gear', 'k3', 'Settings', 'Alerts, reminders' + (S.me.role === 'admin' ? ', users' : ''), 'settings') + '</div>';
   setApp(h);
 }
 
@@ -740,7 +754,8 @@ async function pageAddFood(meal, opts) {
     '<div id="fres"></div>' +
     '<div class="card hi" id="barcard"><div class="row gap12"><div class="sq cyan dark" style="width:48px;height:48px;background:var(--cyanbg2);color:var(--cyan);border-color:var(--cyan)">' + I('barcode') + '</div><div><b>Look up a barcode</b><div class="small muted" style="font-size:12px">Type the number printed under the barcode to fill in the label from Open Food Facts.</div></div></div>' +
     '<div class="row gap8" style="margin-top:12px"><input id="fbar" inputmode="numeric" placeholder="Barcode number"><button class="btn cyan" data-a="barcode">Look up</button></div>' + ext('scanBtn') + '</div>' +
-    '<button class="btn alt block" data-a="custom-food" style="min-height:52px">Can\'t find it? Create your own food</button>');
+    '<button class="btn alt block" data-a="custom-food" style="min-height:52px">Can\'t find it? Create your own food</button>' +
+    (addCtx.mode === 'recipe' ? '' : '<button class="btn outline block" data-a="quick-cal" data-meal="' + esc(addCtx.meal) + '" style="min-height:52px;margin-top:10px">Just log calories (quick add)</button>'));
   $('#fq').addEventListener('input', debounce(() => { addCtx.q = val('fq'); runFoodSearch(); }, 250));
   runFoodSearch();
 }
@@ -876,6 +891,8 @@ async function pageSettings() {
     '<div class="small cyan" id="push-note" style="font-weight:600">' + (S.pushOn ? '✓ Notifications allowed on this device' : 'Turn this on to get a buzz when your rest is over.' + (isIOS() && !isStandalone() ? ' On iPhone, add GymPulse to your Home Screen first.' : '')) + '</div>' +
     '<div class="row gap8" style="margin-top:12px"><button class="btn alt sm" data-a="test-push">Send a test alert</button></div></div>' +
     '<div class="card"><div class="row between" style="gap:14px"><div><b>Show a note when rest starts</b><div class="small muted" style="font-size:12px;margin-top:2px;line-height:1.4">A lock screen note like &quot;Back at 1:32 PM&quot; that also shows on your Apple Watch. It does not count down live, and it clears when the rest ends. Needs alerts turned on above.</div></div><label class="sw"><input type="checkbox" data-c="restnote"' + (p.rest_note ? ' checked' : '') + '><i></i></label></div></div>' +
+    '<div class="card"><div class="row between" style="gap:14px"><div><b>Sunday recap</b><div class="small muted" style="font-size:12px;margin-top:2px;line-height:1.4">A note on Sunday evening with your workouts, food, water and weight for the week</div></div><label class="sw"><input type="checkbox" id="recap-sw"' + (p.recap === 0 ? '' : ' checked') + '><i></i></label></div></div>' +
+    '<div class="card tight"><div class="row between gap12"><div><b>Download my data</b><div class="small muted" style="font-size:12px;margin-top:2px">Workouts, food, weight, measurements and water as spreadsheets (.zip)</div></div><a class="btn alt sm" href="/api/export" download>Download</a></div></div>' +
     '<div class="card"><div class="row between"><div><b>Units</b><div class="small muted" style="font-size:12px">Pounds and feet / inches</div></div><span class="badge lime">lb</span></div></div>' +
     '<div id="x-set"></div><div class="card tight" data-a="routine" style="cursor:pointer"><div class="row between"><div><b>My workouts</b><div class="small muted" style="font-size:12px">Create workouts, add custom exercises and timers</div></div><span class="muted">' + I('next') + '</span></div></div>' +
     (S.me.role === 'admin' ? '<div class="card warn tight" data-a="admin" style="cursor:pointer"><div class="row between"><div><b>Manage users</b><div class="small muted" style="font-size:12px">Admin only · add users, reset passwords, backups</div></div><span class="amber">' + I('next') + '</span></div></div>' : '') +
@@ -1166,7 +1183,7 @@ const actions = {
   'quick-timer'() { quickTimerSheet(); },
   'qt-go'(el) { closeSheet(); startTimer(+el.dataset.s, 'Quick timer', { kind: 'quick' }); refreshAfterEx(); },
   'qt-custom'() { const secs = (parseInt(val('qt-m'), 10) || 0) * 60 + (parseInt(val('qt-s'), 10) || 0); if (secs < 5) return toast('Pick at least 5 seconds.'); closeSheet(); startTimer(secs, 'Quick timer', { kind: 'quick' }); refreshAfterEx(); },
-  'plan-pick'(el) { setPlan(el.dataset.p); refreshAfterEx(); },
+  'plan-pick'(el) { setPlan(el.dataset.p); try { localStorage.setItem('gp_pick', JSON.stringify({ d: todayStr(), p: el.dataset.p })); } catch (e) {} refreshAfterEx(); },
   'plan-new'() { newPlanSheet(false); },
   'plan-copy'() { newPlanSheet(true); },
   async 'plan-create'() { try { const name = val('pn-name').trim(); await POST('/api/plans', { name, copy_from: $('#pn-copy').checked ? S.plan : '' }); setPlan(name); closeSheet(); toast('Workout created. Add your exercises.'); refreshAfterEx(); } catch (e) { fail(e); } },

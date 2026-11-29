@@ -340,4 +340,118 @@ actions['ph-upload'] = async () => {
 };
 actions['ph-save'] = async (el) => { try { PH.list = (await PUT('/api/photos/' + el.dataset.id, phFields())).photos; closeSheet(); toast('Saved.'); pagePhoto(el.dataset.id); } catch (e) { fail(e); } };
 actions['ph-del'] = async (el) => { if (confirm('Delete this photo for good?')) { PH.list = (await DEL('/api/photos/' + el.dataset.id)).photos; toast('Photo deleted.'); openPage(pagePhotos, 'me'); } };
+// =================================================================== weekly schedule (on Train)
+const DAYN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+X.scheduleCard = () => {
+  const sc = S.schedule || {}, today = (new Date().getDay() + 6) % 7;
+  return '<div class="lbl" style="margin:26px 0 10px">Weekly schedule</div><div class="card sched">' +
+    '<p class="small muted" style="margin:0 0 10px;line-height:1.45">Pick a workout for each day. Today will show the right one by itself.</p>' +
+    DAYN.map((d, i) => '<div class="srow' + (i === today ? ' now' : '') + '"><b>' + d + '</b><select data-day="' + i + '" class="sched-sel"><option value="">Not set</option><option value="rest"' + (sc[i] === 'rest' ? ' selected' : '') + '>Rest day</option>' +
+      S.plans.map((p) => '<option value="' + esc(p) + '"' + (sc[i] === p ? ' selected' : '') + '>' + esc(p) + '</option>').join('') + '</select></div>').join('') + '</div>';
+};
+document.addEventListener('change', async (ev) => {
+  const t = ev.target;
+  if (t && t.classList && t.classList.contains('sched-sel')) {
+    const days = {}; document.querySelectorAll('.sched-sel').forEach((x) => { if (x.value) days[x.dataset.day] = x.value; });
+    try { S.schedule = (await PUT('/api/schedule', { days })).days; try { localStorage.removeItem('gp_pick'); } catch (e) {} toast('Schedule saved.'); } catch (e) { fail(e); }
+  }
+  if (t && t.id === 'recap-sw') {
+    try { await PUT('/api/prefs/planner', { recap: t.checked, tz: tzName() }); toast(t.checked ? 'Sunday recap is on.' : 'Sunday recap is off.'); } catch (e) { fail(e); }
+  }
+});
+actions['rest-anyway'] = () => { try { localStorage.setItem('gp_pick', JSON.stringify({ d: todayStr(), p: S.plan })); } catch (e) {} G.refreshView(); };
+
+// =================================================================== quick calories
+let qcMeal = 'snacks';
+actions['quick-cal'] = (el) => {
+  qcMeal = MEAL_NAMES.indexOf(el.dataset.meal) >= 0 ? el.dataset.meal : defaultMeal();
+  sheet('<h2 class="title" style="font-size:22px">Quick add</h2><p class="sub" style="margin-bottom:14px">Just the numbers, for when you ate out or already know them.</p>' +
+    '<div class="field"><label>Calories</label><input id="qc-cal" class="inputmono" type="number" inputmode="decimal" placeholder="e.g. 450"></div>' +
+    '<div class="field"><label>What was it? (optional)</label><input id="qc-name" maxlength="80" placeholder="e.g. Lunch out"></div>' +
+    '<div class="three"><div class="field"><label>Protein (g)</label><input id="qc-p" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Carbs (g)</label><input id="qc-c" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Fat (g)</label><input id="qc-f" class="inputmono" type="number" inputmode="decimal"></div></div>' +
+    '<div class="flabel">Meal</div><div class="chips" style="flex-wrap:wrap;overflow:visible" id="qc-meals">' + MEAL_NAMES.map((m) => '<button data-a="qc-meal" data-m="' + m + '" class="' + (m === qcMeal ? 'on' : '') + '" style="text-transform:capitalize">' + m + '</button>').join('') + '</div>' +
+    '<button class="btn block" data-a="qc-go">Add</button>');
+  setTimeout(() => { const i = $('#qc-cal'); if (i) i.focus(); }, 200);
+};
+actions['qc-meal'] = (el) => { qcMeal = el.dataset.m; document.querySelectorAll('#qc-meals button').forEach((b) => b.classList.toggle('on', b.dataset.m === qcMeal)); };
+actions['qc-go'] = async () => {
+  try {
+    await POST('/api/diary/quick', { meal: qcMeal, date: S.foodDate, calories: val('qc-cal'), name: val('qc-name'), protein: val('qc-p'), carbs: val('qc-c'), fat: val('qc-f') });
+    closeSheet(); toast('Added to ' + qcMeal + '.');
+    if (S.pageFn && $('#fq')) { G.closePage(); G.go('food'); } else G.refreshView();
+  } catch (e) { fail(e); }
+};
+
+// =================================================================== plate calculator
+const PLATES = [45, 35, 25, 10, 5, 2.5];
+let PC = { bar: 45 };
+function platesFor(total, bar) {
+  let side = (total - bar) / 2; const out = [];
+  if (side < 0) return { out, left: 0, under: true };
+  PLATES.forEach((p) => { while (side >= p - 1e-9) { out.push(p); side -= p; } });
+  return { out, left: Math.round(side * 2 * 10) / 10 };
+}
+function plateArt(list) {
+  const H = { 45: 120, 35: 106, 25: 92, 10: 72, 5: 58, 2.5: 46 }, W = { 45: 22, 35: 20, 25: 18, 10: 14, 5: 12, 2.5: 10 };
+  const cls = { 45: 'p45', 35: 'p35', 25: 'p25', 10: 'p10', 5: 'p5', 2.5: 'p2' };
+  let x = 70, plates = '';
+  list.forEach((p) => { plates += '<rect class="' + cls[p] + '" x="' + x + '" y="' + (70 - H[p] / 2) + '" width="' + W[p] + '" height="' + H[p] + '" rx="4"/>'; x += W[p] + 3; });
+  return '<svg class="plateart" viewBox="0 0 330 140" aria-hidden="true"><rect class="pbar" x="0" y="64" width="330" height="12" rx="6"/><rect class="pbar" x="56" y="50" width="12" height="40" rx="3"/>' + plates + '</svg>';
+}
+function renderPlates() {
+  const total = parseFloat(val('pc-w')) || 0, r = platesFor(total, PC.bar), box = $('#pc-out');
+  if (!box) return;
+  if (!total) { box.innerHTML = '<p class="small muted" style="text-align:center">Type the total weight you want to lift.</p>'; return; }
+  if (r.under) { box.innerHTML = '<p class="small muted" style="text-align:center">That\'s less than the bar (' + PC.bar + ' lb).</p>'; return; }
+  const groups = {}; r.out.forEach((p) => { groups[p] = (groups[p] || 0) + 1; });
+  box.innerHTML = plateArt(r.out) + '<div class="pcl"><b>On each side:</b> ' + (r.out.length ? Object.keys(groups).sort((a, b) => b - a).map((p) => groups[p] + ' × ' + p + ' lb').join(', ') : 'nothing, just the bar') + '</div>' +
+    (r.left ? '<p class="small muted" style="text-align:center;margin-top:6px">' + r.left + ' lb can\'t be made with standard plates. This loads ' + (total - r.left) + ' lb.</p>' : '');
+}
+actions.plates = (el) => {
+  const from = el && el.dataset.from ? val(el.dataset.from) : '';
+  sheet('<h2 class="title" style="font-size:22px">Plate calculator</h2><p class="sub" style="margin-bottom:14px">See which plates go on each side of the bar.</p>' +
+    '<div class="field"><label>Total weight (lb)</label><input id="pc-w" class="inputmono" type="number" inputmode="decimal" step="2.5" value="' + esc(from || '') + '" placeholder="e.g. 135"></div>' +
+    '<div class="flabel">Bar</div><div class="chips" style="flex-wrap:wrap;overflow:visible" id="pc-bars">' + [[45, 'Standard 45 lb'], [35, 'Women\'s 35 lb'], [25, 'EZ curl 25 lb'], [0, 'No bar']].map((b) => '<button data-a="pc-bar" data-b="' + b[0] + '" class="' + (PC.bar === b[0] ? 'on' : '') + '">' + b[1] + '</button>').join('') + '</div>' +
+    '<div id="pc-out"></div>');
+  const i = $('#pc-w'); if (i) { i.addEventListener('input', renderPlates); if (!from) setTimeout(() => i.focus(), 200); }
+  renderPlates();
+};
+actions['pc-bar'] = (el) => { PC.bar = +el.dataset.b; document.querySelectorAll('#pc-bars button').forEach((b) => b.classList.toggle('on', +b.dataset.b === PC.bar)); renderPlates(); };
+
+// =================================================================== weekly recap
+const tzName = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } };
+setTimeout(function sendTz() { if (S.me) PUT('/api/prefs/planner', { tz: tzName() }).catch(() => {}); else setTimeout(sendTz, 3000); }, 2500);
+const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
+function recapTiles(r) {
+  return '<div class="qt stat ctr"><div class="c1"><span class="n">' + r.workouts + '<span class="of">/' + r.workouts_goal + '</span></span><small>workouts</small></div><div class="c2"><span class="n">' + (r.avg_calories != null ? nfmt(r.avg_calories) : '—') + '</span><small>avg cal / day</small></div><div class="c3"><span class="n">' + (r.weight_change != null ? signed(r.weight_change) : '—') + '</span><small>lb this week</small></div></div>';
+}
+X.recapCard = () => {
+  const d = (new Date().getDay() + 6) % 7;
+  if (d !== 6 && d !== 0) return '';   // Sunday and Monday only
+  const end = d === 6 ? todayStr() : shiftDate(todayStr(), -1);
+  setTimeout(async () => {
+    const slot = $('#recap-slot'); if (!slot) return;
+    try {
+      const r = await GET('/api/recap?end=' + end, { quiet: true });
+      if (!r.workouts && r.avg_calories == null && r.weight_change == null) return;
+      slot.innerHTML = '<button class="recapc" data-a="recap" data-end="' + end + '"><div class="row between"><b class="pct">' + (d === 6 ? 'Your week so far' : 'Last week') + '</b><span class="small" style="opacity:.8">Details ' + I('next') + '</span></div>' + recapTiles(r) + '</button>';
+    } catch (e) {}
+  }, 0);
+  return '<div id="recap-slot" style="margin-top:14px"></div>';
+};
+async function pageRecap(end) {
+  const r = await GET('/api/recap?end=' + end);
+  const day = (x) => new Date(x + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const prevEnd = shiftDate(end, -7), nextEnd = shiftDate(end, 7);
+  let h = head('close-page', day(r.start) + ' – ' + day(r.end), 'Weekly recap', '<div class="daynav"><button class="sq" data-a="recap" data-end="' + prevEnd + '" aria-label="Week before">' + I('back') + '</button><button class="sq" data-a="recap" data-end="' + nextEnd + '"' + (end >= todayStr() ? ' disabled' : '') + ' aria-label="Week after">' + I('next') + '</button></div>');
+  h += recapTiles(r);
+  const row = (k, v, sub) => '<div class="entry"><div class="grow"><b>' + k + '</b>' + (sub ? '<div class="small muted">' + sub + '</div>' : '') + '</div><b>' + v + '</b></div>';
+  h += '<div class="card"><h3>Workouts</h3>' + row('Workouts', r.workouts + ' of ' + r.workouts_goal, r.workouts_prev != null ? 'Week before: ' + r.workouts_prev : '') + row('Time in the gym', r.minutes + ' min') + row('Sets done', r.sets) + row('New personal records', r.records) + '</div>';
+  h += '<div class="card"><h3>Food &amp; water</h3>' + row('Average calories', r.avg_calories != null ? nfmt(r.avg_calories) + ' cal' : '—', 'Goal ' + nfmt(r.calorie_goal) + ' · logged ' + r.food_days + ' of 7 days') + row('Average protein', r.avg_protein != null ? r.avg_protein + ' g' : '—') + row('Water', r.avg_water_oz + ' oz a day', 'Hit your ' + r.water_goal_oz + ' oz goal on ' + r.water_days_met + ' of 7 days') + '</div>';
+  h += '<div class="card"><h3>Weight</h3>' + row('Change this week', r.weight_change != null ? signed(r.weight_change) + ' lb' : '—', r.weight_end != null ? 'Latest ' + r.weight_end + ' lb' : 'No weigh-ins this week') + '</div>';
+  h += '<p class="small muted" style="text-align:center;font-size:12px">You get this as a note on Sunday evenings. Turn it off in Settings.</p>';
+  setPage(h);
+}
+actions.recap = (el) => { const end = (el && el.dataset.end) || todayStr(); openPage(() => pageRecap(end), 'me'); };
+
 })();

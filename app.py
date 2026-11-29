@@ -38,8 +38,9 @@ import food_plus
 import guide
 import tidy
 import programs
+import planner
 
-MODULES = [api_tokens, workouts_plus, social_plus, food_plus, guide, tidy, programs]
+MODULES = [api_tokens, workouts_plus, social_plus, food_plus, guide, tidy, programs, planner]
 
 APP_VERSION = "1.0.0"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))

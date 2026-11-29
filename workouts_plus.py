@@ -72,10 +72,42 @@ def register(app, h):
             return None
         return {"date": prev["date"], "sets": logs_for(prev["id"])}
 
+    def target_reps(txt):
+        """Top of the rep goal: "10-12" -> 12, "8" -> 8."""
+        import re
+        nums = [int(x) for x in re.findall(r"\d+", txt or "")]
+        return max(nums) if nums else None
+
+    def suggestion(uid, name):
+        """Hit every rep on every set, at the same weight, two workouts in a row? Time to go up."""
+        prev = rows("SELECT e.id, e.sets_total, e.reps FROM session_exercises e JOIN sessions s ON s.id=e.session_id "
+                    "WHERE s.user_id=? AND s.ended_at IS NOT NULL AND LOWER(e.name)=LOWER(?) AND e.kind='sets' "
+                    "AND EXISTS(SELECT 1 FROM set_logs l WHERE l.session_exercise_id=e.id AND l.weight_lb>0) "
+                    "ORDER BY s.started_at DESC, e.id DESC LIMIT 2", (uid, name))
+        if len(prev) < 2:
+            return None
+        weights = []
+        for p in prev:
+            goal = target_reps(p["reps"])
+            ls = [l for l in logs_for(p["id"]) if l["weight_lb"] > 0]
+            if not goal or len(ls) < max(1, p["sets_total"]) or any(l["reps"] < goal for l in ls):
+                return None
+            if len({l["weight_lb"] for l in ls}) != 1:
+                return None
+            weights.append(ls[0]["weight_lb"])
+        if weights[0] != weights[1]:
+            return None
+        w = weights[0]
+        step = 5 if w >= 40 else 2.5
+        return {"weight_lb": w + step, "from": w, "reps": target_reps(prev[0]["reps"])}
+
+    h.suggestion = suggestion
+
     def extras(s, exs):
         for ex in exs:
             ex["logs"] = logs_for(ex["id"])
             ex["last"] = last_time(s["user_id"], ex["name"], s["id"]) if ex["kind"] == "sets" else None
+            ex["suggest"] = suggestion(s["user_id"], ex["name"]) if ex["kind"] == "sets" else None
 
     h.payload_extras.append(extras)
 
@@ -126,7 +158,7 @@ def register(app, h):
     def api_exercise_history():
         name = text(request.args.get("name"), 80)
         return jsonify({"name": name, "last": last_time(g.user["id"], name, 0),
-                        "best_e1rm": baseline(g.user["id"], name, 0)})
+                        "best_e1rm": baseline(g.user["id"], name, 0), "suggest": suggestion(g.user["id"], name)})
 
     @app.get("/api/records")
     @login_required()

@@ -765,3 +765,24 @@ nav button{min-height:54px;padding-top:2px}
 /* buttons sitting on a purple card: yellow so they stand out */
 .card.hi .btn:not(.alt){background:var(--Y);color:#000}
 .card.hi .btn.alt{background:rgba(255,255,255,.16);color:#fff}
+
+/* ---- v6: schedule, go-up hint, plates, quick add, recap ---- */
+.wk.rest{background:var(--card);color:var(--text);cursor:default}
+.wk.rest .eyebrow{color:var(--muted);opacity:1}
+.platelink{float:right;background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--lime);text-transform:none;letter-spacing:0;cursor:pointer}
+.goup{display:flex;gap:10px;align-items:flex-start;background:var(--P1);color:#fff;border-radius:16px;padding:12px 14px;margin-top:10px;font-size:14px;line-height:1.45}
+.goup .ic{flex:none;width:20px;height:20px;color:var(--Y)}
+.goup b{color:var(--Y)}
+.sched .srow{display:flex;align-items:center;gap:12px;padding:6px 0}
+.sched .srow+.srow{border-top:1px solid var(--border)}
+.sched .srow b{width:44px;font-size:15px}
+.sched .srow.now b{color:var(--lime)}
+.sched select{flex:1;min-height:44px}
+.plateart{display:block;width:100%;height:auto;margin:8px 0 4px}
+.plateart .pbar{fill:var(--line)}
+.p45{fill:var(--P1)}.p35{fill:var(--P2)}.p25{fill:var(--Y)}.p10{fill:#FFFFFF;stroke:var(--line)}.p5{fill:var(--dim)}.p2{fill:var(--muted)}
+.pcl{text-align:center;font-size:17px;margin-top:4px}
+.recapc{display:block;width:100%;text-align:left;border:0;background:var(--P1);color:#fff;border-radius:28px;padding:18px 16px 4px;cursor:pointer;font-family:var(--font)}
+.recapc .ic{width:14px;height:14px;vertical-align:-2px}
+.recapc .qt{margin:12px 0 12px}
+.qt .n .of{font-size:18px;opacity:.7}
