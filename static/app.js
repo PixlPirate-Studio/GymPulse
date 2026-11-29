@@ -444,7 +444,7 @@ async function viewToday() {
   const quick = !!(timer && timer.kind === 'quick');
   h += '<div class="sessbar"><div class="row between"><div><div class="eyebrow">Session time</div><div class="row gap8"><span class="clock" id="sess-clock">' + hms(sessElapsed()) + '</span>' +
     '<button class="btn alt sm" style="color:var(--lime);min-height:32px;padding:0 12px;font-size:12px" data-a="sess-pause">' + (paused ? 'Resume' : 'Pause') + '</button></div></div>' +
-    '<div class="row gap8"><button class="sq" data-a="test-sound" aria-label="Test sound" style="color:var(--cyan)">' + I('speaker') + '</button><button class="btn alt" style="min-height:44px;padding:0 14px;font-size:13px" data-a="finish-workout">Finish</button></div></div>' +
+    '<div class="row gap8">' + themeBtn() + '<button class="sq" data-a="test-sound" aria-label="Test sound" style="color:var(--cyan)">' + I('speaker') + '</button><button class="btn alt" style="min-height:44px;padding:0 14px;font-size:13px" data-a="finish-workout">Finish</button></div></div>' +
     '<div style="margin-top:10px"><div class="row between small" style="margin-bottom:5px"><span class="muted" style="font-weight:500">Workout progress</span><span class="mono lime" style="font-weight:700">' + done + ' / ' + total + ' Completed</span></div><div class="bar8"><i style="width:' + (total ? done / total * 100 : 0) + '%"></i></div></div></div>';
   h += '<div class="row between">' + startLink() + streakPill(p.streak) + '</div><div class="spacer" style="height:6px"></div>';
   if (quick) h += '<div id="rest-slot" class="card hi" style="padding:12px">' + timerPanel() + '</div>';
@@ -461,8 +461,8 @@ async function viewToday() {
         '<div class="row gap6"><span class="badge">#' + (i + 1) + (x.cat ? ' · ' + esc(x.cat) : '') + '</span>' + (running ? '<span class="badge cyan">Running</span>' : '') + '</div>' +
         '<h3 style="margin:5px 0 0;font-size:18px;font-weight:800;line-height:1.2">' + esc(e.name) + '</h3><p class="small soft" style="margin-top:3px;font-size:13px">' + exSub(e) + '</p>' + (x.note ? '<p class="small muted" style="margin-top:2px;font-size:12px">' + esc(x.note) + '</p>' : '') + '</div>' + exPencil('session', e.id) + '</div>';
       const csl = slugFor(e.name);
-      if (csl) h += '<div class="cursfig">' + window.GPAnim.stage(csl, { name: e.name }) + '</div><button class="howlink" data-a="howto" data-name="' + esc(e.name) + '">How to do this ' + I('next').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + '</button>';
-      h += '<button class="howlink" style="margin-left:16px" data-a="swap" data-m="session" data-id="' + e.id + '">' + I('edit').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + ' Swap</button>';
+      if (csl) h += '<div class="cursfig">' + window.GPAnim.stage(csl, { name: e.name }) + '</div><div class="row gap12" style="margin:2px 0 8px"><button class="howlink" data-a="howto" data-name="' + esc(e.name) + '">How to do this ' + I('next').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + '</button>';
+      h += '<button class="howlink" data-a="swap" data-m="session" data-id="' + e.id + '">' + I('edit').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + ' Swap</button>' + (csl ? '</div>' : '');
       if (e.kind === 'sets') {
         h += '<div class="setrow">';
         for (let n = 1; n <= e.sets_total; n++) h += '<button class="setbtn' + (n <= e.sets_done ? ' on' : '') + '" data-a="set" data-id="' + e.id + '" data-n="' + n + '" data-done="' + e.sets_done + '" data-secs="' + x.secs + '" data-name="' + esc(e.name) + '">' + (n <= e.sets_done ? I('check') : '<span class="o"></span>') + 'Set ' + n + '</button>';
