@@ -64,7 +64,7 @@ def make(level, minutes):
 
     def add(slug, **kw):
         r = row_for(slug)
-        d = {"slug": slug, "name": r[1], "category": r[2], "kind": r[3], "sets_total": r[4], "reps": r[5], "seconds": r[6], "note": ""}
+        d = {"slug": slug, "name": r[1], "category": r[2], "kind": r[3], "sets_total": r[4], "reps": r[5], "seconds": r[6], "note": "", "muscles": r[8]}
         d.update(kw)
         out.append(d)
 
