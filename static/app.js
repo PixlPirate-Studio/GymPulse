@@ -202,7 +202,7 @@ const themeBtn = () => '<button class="sq themebtn" data-a="theme" aria-label="'
 // ---------- notifications ----------
 const bell = () => '<button class="sq bellbtn" data-a="notes" aria-label="Notifications">' + I('bell') + (S.notes ? '<i class="cnt">' + (S.notes > 9 ? '9+' : S.notes) + '</i>' : '') + '</button>';
 const pageHead = (eb, title, right) => '<div class="ph"><div>' + (eb ? '<div class="eb">' + eb + '</div>' : '') + '<h1>' + title + '</h1></div>' + (right ? '<div class="r">' + right + '</div>' : '') + '</div>';
-const tools = () => '<div class="hdr-right">' + themeBtn() + bell() + '</div>';
+const tools = () => '<div class="hdr-right">' + bell() + '</div>';
 function paintBell() { document.querySelectorAll('.bellbtn').forEach((b) => { b.outerHTML = bell(); }); }
 async function pollNotes() {
   if (!S.me || document.hidden) return;
@@ -572,7 +572,7 @@ async function viewTrain() {
   await loadToday();
   const t = S.tr;
   const pv = await GET('/api/programs/preview?level=' + t.level + '&minutes=' + t.minutes);
-  let h = pageHead('Plan your session', 'Train', '');
+  let h = pageHead('Plan your session', 'Train', themeBtn());
   if (S.session) h += '<div class="card hi tight"><div class="row between"><div><b>Workout in progress</b><div class="small muted">' + esc(S.session.plan || '') + '</div></div><button class="btn sm" data-a="tab" data-t="today">Resume</button></div></div>';
   h += '<div class="lbl">Your level</div><div class="seg3">' + ['Starting', 'Comfortable', 'Ready'].map((l, i) => '<button class="' + (t.level === i ? 'on' : '') + '" data-a="train-level" data-v="' + i + '">' + l + '</button>').join('') + '</div><p class="lvld">' + esc(LVL_TXT[t.level][1]) + '</p>';
   h += '<div class="lbl">Time at the gym</div><div class="lens4">' + [20, 30, 45, 60].map((m) => '<button class="' + (t.minutes === m ? 'on' : '') + '" data-a="train-len" data-v="' + m + '">' + m + ' min</button>').join('') + '</div>';
@@ -594,7 +594,7 @@ async function viewMe() {
   const [prof, prog] = await Promise.all([GET('/api/profile'), GET('/api/progress?today=' + todayStr())]);
   S.profile = prof.profile; S.stats = prof.stats;
   const row = (ic, k, t, sub, a) => '<button class="grow2" data-a="' + a + '"><span class="ci ' + k + '">' + I(ic) + '</span><span class="grow" style="min-width:0"><b>' + t + '</b><span class="m">' + sub + '</span></span>' + I('next', 'go') + '</button>';
-  let h = '<div class="prof"><div class="me-av">' + esc(S.me.name[0].toUpperCase()) + '</div><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div><div class="r">' + themeBtn() + '</div></div>';
+  let h = '<div class="prof"><div class="me-av">' + esc(S.me.name[0].toUpperCase()) + '</div><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div></div>';
   h += '<div class="qt stat ctr"><div class="c1"><span class="n">' + prog.streak + '</span><small>day streak</small></div><div class="c2"><span class="n">' + prog.week.workouts + '/' + (prog.workouts_per_week || 3) + '</span><small>this week</small></div><div class="c3"><span class="n">' + prog.total_sessions + '</span><small>sessions</small></div></div>';
   h += '<div class="grp">' + row('progress', 'k2', 'Progress', 'Weight chart, weekly goals', 'tab" data-t="progress') + row('body', 'k1', 'Body &amp; goals', 'Height, weight, calories', 'tab" data-t="body') + row('history', 'k3', 'History', 'Past workouts', 'tab" data-t="history') + '</div>';
   h += '<div class="grp">' + row('dumb', 'k2', 'My workouts', 'Rename, reorder, edit', 'routine') + row('play', 'k1', 'Exercise library', 'Animated how-to for every move', 'lib') + row('clock', 'k3', 'Start here', 'Gym words and how hard it should feel', 'guide') + row('gear', 'k4', 'Settings', 'Alerts, reminders' + (S.me.role === 'admin' ? ', users' : ''), 'settings') + '</div>';
@@ -684,7 +684,7 @@ async function viewFood() {
   const todayDone = (prog.week.days.find((x) => x.date === todayStr()) || {}).worked;
   const workout = (act.session || (S.doc && !S.doc.ended_at)) ? ['in progress', 'cyan'] : todayDone ? ['done', 'lime'] : ['not yet', 'muted'];
   const fdate = new Date(S.foodDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-  let h = pageHead((S.foodDate === todayStr() ? 'Today · ' : '') + esc(fdate), 'Food', '<div class="daynav"><button class="sq" data-a="food-day" data-d="-1" aria-label="Previous day">' + I('back') + '</button><button class="sq" data-a="food-day" data-d="1" aria-label="Next day">' + I('next') + '</button></div>');
+  let h = pageHead((S.foodDate === todayStr() ? 'Today · ' : '') + esc(fdate), 'Food', themeBtn() + '<div class="daynav"><button class="sq" data-a="food-day" data-d="-1" aria-label="Previous day">' + I('back') + '</button><button class="sq" data-a="food-day" data-d="1" aria-label="Next day">' + I('next') + '</button></div>');
   h += '<div class="kcal"><div class="l">Calories ' + (left < 0 ? 'over' : 'left') + (S.foodDate === todayStr() ? ' today' : '') + '</div><div class="big">' + r0(Math.abs(left)).toLocaleString() + '</div><div class="bar"><i style="width:' + (pct * 100).toFixed(1) + '%"></i></div>' +
     '<div class="ft"><span>Eaten ' + r0(t.calories).toLocaleString() + '</span><span>Goal ' + g.calories.toLocaleString() + '</span></div>' +
     '<div class="nt">Workout today: ' + workout[0] + '. ' + (g.personalized && S.stats.stay_cal ? 'Goal = the ~' + S.stats.stay_cal.toLocaleString() + ' cal to stay the same weight' + (S.stats.goal_cal < S.stats.stay_cal ? ', minus 500, to lose about 1 lb a week.' : S.stats.goal_cal > S.stats.stay_cal ? ', plus 300, to gain slowly.' : '.') : 'Add your body stats on Body &amp; goals for a personal goal.') + '</div></div>';
