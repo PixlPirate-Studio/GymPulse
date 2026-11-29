@@ -1236,12 +1236,12 @@ def create_app():
     def api_friends():
         uid = g.user["id"]
         friends = rows(
-            "SELECT u.id, COALESCE(NULLIF(u.display_name,''), u.username) AS username FROM users u WHERE u.disabled=0 AND u.id IN ("
+            "SELECT u.id, COALESCE(NULLIF(u.display_name,''), u.username) AS username, u.role FROM users u WHERE u.disabled=0 AND u.id IN ("
             "SELECT CASE WHEN requester_id=? THEN addressee_id ELSE requester_id END FROM friendships "
             "WHERE status='accepted' AND (requester_id=? OR addressee_id=?)) ORDER BY 2 COLLATE NOCASE", (uid, uid, uid))
-        incoming = rows("SELECT f.id, COALESCE(NULLIF(u.display_name,''), u.username) AS username FROM friendships f JOIN users u ON u.id=f.requester_id "
+        incoming = rows("SELECT f.id, COALESCE(NULLIF(u.display_name,''), u.username) AS username, u.role FROM friendships f JOIN users u ON u.id=f.requester_id "
                         "WHERE f.addressee_id=? AND f.status='pending' AND u.disabled=0", (uid,))
-        outgoing = rows("SELECT f.id, COALESCE(NULLIF(u.display_name,''), u.username) AS username FROM friendships f JOIN users u ON u.id=f.addressee_id "
+        outgoing = rows("SELECT f.id, COALESCE(NULLIF(u.display_name,''), u.username) AS username, u.role FROM friendships f JOIN users u ON u.id=f.addressee_id "
                         "WHERE f.requester_id=? AND f.status='pending' AND u.disabled=0", (uid,))
         return jsonify({"friends": friends, "incoming": incoming, "outgoing": outgoing})
 
@@ -1299,9 +1299,9 @@ def create_app():
         ids = [g.user["id"]] + sorted(friend_ids(g.user["id"]))
         out = []
         for i in ids:
-            u = one("SELECT id, COALESCE(NULLIF(display_name,''), username) AS username FROM users WHERE id=? AND disabled=0", (i,))
+            u = one("SELECT id, COALESCE(NULLIF(display_name,''), username) AS username, role FROM users WHERE id=? AND disabled=0", (i,))
             if u:
-                out.append({"id": u["id"], "username": u["username"], "me": i == g.user["id"],
+                out.append({"id": u["id"], "username": u["username"], "role": u["role"], "me": i == g.user["id"],
                             "workouts": week_for(i, today)["workouts"], "streak": streak_for(i, today)})
         out.sort(key=lambda r: (-r["workouts"], -r["streak"], r["username"].lower()))
         return jsonify({"leaders": out})

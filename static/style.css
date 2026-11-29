@@ -734,3 +734,7 @@ button.kcal{display:block;width:100%;text-align:left;border:0;font-family:var(--
 .pop{animation:pop .45s ease}
 @keyframes pop{40%{transform:scale(.92)}100%{transform:scale(1)}}
 .ci.k3{background:var(--P1);color:#fff}
+
+/* avatar circles: purple for everyone, dark purple for admins */
+.av,.av.a0,.av.a1,.av.a2,.av.a3{background:var(--P2);color:#fff;border:0}
+.av.adm{background:var(--P1);color:#fff}
