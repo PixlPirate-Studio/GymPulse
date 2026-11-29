@@ -191,7 +191,7 @@ function curTheme() { return document.documentElement.getAttribute('data-theme')
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
   document.body.classList.toggle('light-strip', t === 'light');
-  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'light' ? '#F4F5F1' : '#090D16';
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = t === 'light' ? '#F7F4FA' : '#121212';
   try { localStorage.setItem('gp_theme', t); } catch (e) {}
   document.querySelectorAll('.themebtn').forEach((b) => { b.outerHTML = themeBtn(); });
 }
