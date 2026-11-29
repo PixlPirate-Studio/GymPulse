@@ -6,8 +6,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from test_app import app, client, setup_admin, add_user, H  # noqa: F401,E402
 
 
+def egg_id(c):
+    found = c.get("/api/foods/search", query_string={"q": "egg", "scope": "mine"}).get_json()["foods"]
+    if found:
+        return found[0]["id"]
+    return c.post("/api/foods", json={"name": "Egg", "serving": "1 large", "calories": 72, "protein": 6.3, "fat": 4.8}, headers=H).get_json()["food"]["id"]
+
+
 def log_food(c, date, meal="breakfast", n=1):
-    fid = c.get("/api/foods/search", query_string={"q": "egg"}).get_json()["foods"][0]["id"]
+    fid = egg_id(c)
     for _ in range(n):
         assert c.post("/api/diary", json={"food_id": fid, "meal": meal, "servings": 2, "date": date}, headers=H).status_code == 200
 

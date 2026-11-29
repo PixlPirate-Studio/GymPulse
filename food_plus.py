@@ -4,6 +4,8 @@ body measurements, and daily health numbers (steps etc.) that an iPhone
 Shortcut or a future app can send in.
 """
 
+import json
+
 from flask import g, jsonify, request
 
 SCHEMA = """
@@ -44,7 +46,11 @@ CREATE TABLE IF NOT EXISTS health_daily(
   PRIMARY KEY(user_id, date)
 );
 """
-MIGRATIONS = (("profiles", "water_goal_oz", "INTEGER NOT NULL DEFAULT 64"),)
+MIGRATIONS = (("profiles", "water_goal_oz", "INTEGER NOT NULL DEFAULT 64"),
+              ("saved_meal_items", "fiber", "REAL DEFAULT 0"), ("saved_meal_items", "sugar", "REAL DEFAULT 0"),
+              ("saved_meal_items", "sodium", "REAL DEFAULT 0"))
+NUTS = ("calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium")
+_N = ",".join(NUTS)
 
 MEALS = ("breakfast", "lunch", "dinner", "snacks")
 MEASURES = ("waist_in", "hips_in", "chest_in", "arm_in", "thigh_in")
@@ -84,10 +90,9 @@ def register(app, h):
             return err("There is nothing logged in that meal yet.")
         mid = db().execute("INSERT INTO saved_meals(user_id,name) VALUES(?,?)", (uid, name)).lastrowid
         for i in items:
-            db().execute("INSERT INTO saved_meal_items(meal_id,food_id,name,serving,servings,calories,protein,carbs,fat) "
-                         "VALUES(?,?,?,?,?,?,?,?,?)",
-                         (mid, i["food_id"], i["name"], i["serving"], i["servings"], i["calories"],
-                          i["protein"], i["carbs"], i["fat"]))
+            db().execute("INSERT INTO saved_meal_items(meal_id,food_id,name,serving,servings," + _N + ") "
+                         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                         [mid, i["food_id"], i["name"], i["serving"], i["servings"]] + [i[n] or 0 for n in NUTS])
         db().commit()
         return jsonify({"meals": meals_json(uid)})
 
@@ -102,10 +107,9 @@ def register(app, h):
         d = h.valid_date(b.get("date"))
         n = 0
         for i in rows("SELECT * FROM saved_meal_items WHERE meal_id=?", (mid,)):
-            db().execute("INSERT INTO diary(user_id,date,meal,food_id,name,serving,servings,calories,protein,carbs,fat) "
-                         "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                         (uid, d, meal, i["food_id"], i["name"], i["serving"], i["servings"], i["calories"],
-                          i["protein"], i["carbs"], i["fat"]))
+            db().execute("INSERT INTO diary(user_id,date,meal,food_id,name,serving,servings," + _N + ",created_at) "
+                         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                         [uid, d, meal, i["food_id"], i["name"], i["serving"], i["servings"]] + [i[n] or 0 for n in NUTS] + [now()])
             n += 1
         db().commit()
         return jsonify({"ok": True, "added": n})
@@ -130,10 +134,9 @@ def register(app, h):
             sql, args = sql + " AND meal=?", args + [b["meal"]]
         items = rows(sql + " ORDER BY id", args)
         for i in items:
-            db().execute("INSERT INTO diary(user_id,date,meal,food_id,name,serving,servings,calories,protein,carbs,fat) "
-                         "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                         (uid, dst, i["meal"], i["food_id"], i["name"], i["serving"], i["servings"],
-                          i["calories"], i["protein"], i["carbs"], i["fat"]))
+            db().execute("INSERT INTO diary(user_id,date,meal,food_id,name,serving,servings," + _N + ",created_at) "
+                         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                         [uid, dst, i["meal"], i["food_id"], i["name"], i["serving"], i["servings"]] + [i[n] or 0 for n in NUTS] + [now()])
         db().commit()
         return jsonify({"ok": True, "added": len(items)})
 
@@ -193,7 +196,11 @@ def register(app, h):
             return err("Recipe not found.", 404)
         have = {i["text"].lower() for i in rows("SELECT text FROM grocery_items WHERE user_id=? AND done=0", (uid,))}
         added = 0
-        for line in (r["ingredients"] or "").splitlines():
+        try:
+            from_items = [i.get("name", "") for i in json.loads(r["items"] or "[]")]
+        except (ValueError, KeyError, TypeError):
+            from_items = []
+        for line in from_items + (r["ingredients"] or "").splitlines():
             line = line.strip(" -*•\t")[:120]
             if line and line.lower() not in have:
                 db().execute("INSERT INTO grocery_items(user_id,text,recipe_id,created_at) VALUES(?,?,?,?)",

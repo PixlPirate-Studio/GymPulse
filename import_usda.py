@@ -22,7 +22,8 @@ import sqlite3
 import sys
 
 ENERGY, PROTEIN, FAT, CARBS = "1008", "1003", "1004", "1005"
-WANTED = {ENERGY, PROTEIN, FAT, CARBS}
+FIBER, SUGAR, SODIUM = "1079", "2000", "1093"
+WANTED = {ENERGY, PROTEIN, FAT, CARBS, FIBER, SUGAR, SODIUM}
 
 
 def main(folder, db_path):
@@ -55,10 +56,11 @@ def main(folder, db_path):
         if ENERGY not in n:
             continue
         conn.execute(
-            "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,source) "
-            "VALUES(NULL,?,?,?,?,?,?,?, 'usda')",
+            "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,fiber,sugar,sodium,source) "
+            "VALUES(NULL,?,?,?,?,?,?,?,?,?,?, 'usda')",
             (names[fid], "USDA", "100 g", round(n[ENERGY], 1), round(n.get(PROTEIN, 0), 1),
-             round(n.get(CARBS, 0), 1), round(n.get(FAT, 0), 1)))
+             round(n.get(CARBS, 0), 1), round(n.get(FAT, 0), 1), round(n.get(FIBER, 0), 1),
+             round(n.get(SUGAR, 0), 1), round(n.get(SODIUM, 0))))
         count += 1
     conn.commit()
     conn.close()

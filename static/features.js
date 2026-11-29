@@ -19,7 +19,6 @@ const X = window.GPX = {};
 // ---------------------------------------------------------------- per-tab extras
 X.after = function (tab) {
   if (tab === 'progress') safe(progressExtras);
-  else if (tab === 'food') safe(foodExtras);
   else if (tab === 'friends') safe(friendsExtras);
   else if (tab === 'body') safe(bodyExtras);
 };
@@ -129,35 +128,24 @@ actions.badges = () => openPage(async () => {
 }, 'progress');
 
 // ---------------------------------------------------------------- food: water, saved meals, copy day, grocery
-async function foodExtras() {
-  const date = S.foodDate;
-  const w = await GET('/api/water?date=' + date);
-  const pct = Math.min(100, w.oz / w.goal_oz * 100);
-  slot('x-top', card('<div class="row between"><div><div class="eyebrow" style="font-size:10px">Water</div><div><b class="mono cyan" style="font-size:22px">' + r0(w.oz) + '</b> <span class="muted small">of ' + w.goal_oz + ' oz</span></div></div>' +
-    '<div class="row gap6"><button class="btn alt sm" data-a="water" data-oz="8">+8 oz</button><button class="btn alt sm" data-a="water" data-oz="16">+16 oz</button><button class="sq" style="width:40px;height:40px" data-a="water-edit" aria-label="Edit water">' + I('edit') + '</button></div></div><div class="bar8 cyan" style="margin-top:10px"><i style="width:' + pct + '%"></i></div>'));
-  const meals = (await GET('/api/meals')).meals;
-  let h = card(eyebrow('Shortcuts') + '<div class="row gap8 wrap"><button class="btn alt sm" data-a="copy-day">Copy yesterday</button><button class="btn alt sm" data-a="meal-save-sheet">Save a meal</button><button class="btn alt sm" data-a="grocery">Grocery list</button></div>' +
-    (meals.length ? '<div class="hr"></div>' + meals.map((m) => '<div class="entry" style="border:0;padding:6px 0"><div class="grow"><b>' + esc(m.name) + '</b><div class="small muted">' + m.items.length + ' item' + (m.items.length === 1 ? '' : 's') + ' · ' + m.calories + ' cal</div></div><button class="btn sm" data-a="meal-go" data-id="' + m.id + '" data-name="' + esc(m.name) + '">Add</button><button class="sq" style="width:36px;height:36px;color:var(--rose)" data-a="meal-del" data-id="' + m.id + '" aria-label="Delete saved meal">×</button></div>').join('') : ''));
-  slot('x-bot', h);
-}
-actions.water = async (el) => { try { await POST('/api/water', { date: S.foodDate, add_oz: +el.dataset.oz }); go('food'); } catch (e) { fail(e); } };
+actions.water = async (el) => { try { const w = await POST('/api/water', { date: S.foodDate, add_oz: +el.dataset.oz }); toast('💧 Added ' + el.dataset.oz + ' oz · ' + r0(w.oz) + ' of ' + w.goal_oz + ' oz'); G.refreshView(); } catch (e) { fail(e); } };
 actions['water-edit'] = () => {
   sheet('<h2 class="title" style="font-size:22px">Water</h2><p class="sub" style="margin-bottom:14px">Fix today\'s total or change your daily goal.</p>' +
-    '<div class="two"><div class="field"><label>Total today (oz)</label><input id="w-oz" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Daily goal (oz)</label><input id="w-goal" class="inputmono" type="number" inputmode="numeric" placeholder="64"></div></div><button class="btn block" data-a="water-save">Save</button>');
+    '<div class="two"><div class="field"><label>Total ' + (S.foodDate === todayStr() ? 'today' : 'that day') + ' (oz)</label><input id="w-oz" class="inputmono" type="number" inputmode="decimal" value="' + r0((S.water || {}).oz || 0) + '"></div><div class="field"><label>Daily goal (oz)</label><input id="w-goal" class="inputmono" type="number" inputmode="numeric" value="' + ((S.water || {}).goal_oz || 64) + '"></div></div><button class="btn block" data-a="water-save">Save</button>');
 };
 actions['water-save'] = async () => {
-  try { if (val('w-oz') !== '') await POST('/api/water', { date: S.foodDate, set_oz: +val('w-oz') }); if (val('w-goal') !== '') await PUT('/api/water/goal', { goal_oz: +val('w-goal') }); closeSheet(); go('food'); } catch (e) { fail(e); }
+  try { if (val('w-oz') !== '') await POST('/api/water', { date: S.foodDate, set_oz: +val('w-oz') }); if (val('w-goal') !== '') await PUT('/api/water/goal', { goal_oz: +val('w-goal') }); closeSheet(); G.refreshView(); } catch (e) { fail(e); }
 };
 actions['copy-day'] = async () => {
   const from = shiftDate(S.foodDate, -1);
-  try { const r = await POST('/api/diary/copy', { from, to: S.foodDate }); toast(r.added ? 'Copied ' + r.added + ' item' + (r.added === 1 ? '' : 's') + ' from yesterday.' : 'Nothing was logged yesterday.'); go('food'); } catch (e) { fail(e); }
+  try { const r = await POST('/api/diary/copy', { from, to: S.foodDate }); toast(r.added ? 'Copied ' + r.added + ' item' + (r.added === 1 ? '' : 's') + ' from yesterday.' : 'Nothing was logged yesterday.'); G.refreshView(); } catch (e) { fail(e); }
 };
 const mealPick = (act, extra) => '<div class="chips" style="flex-wrap:wrap;overflow:visible">' + ['breakfast', 'lunch', 'dinner', 'snacks'].map((m) => '<button data-a="' + act + '" data-meal="' + m + '"' + (extra || '') + ' style="text-transform:capitalize">' + m + '</button>').join('') + '</div>';
 actions['meal-save-sheet'] = () => sheet('<h2 class="title" style="font-size:22px">Save a meal</h2><p class="sub" style="margin-bottom:14px">Turn what you ate into a one-tap combo.</p><div class="field"><label>Name</label><input id="sm-name" placeholder="e.g. My usual breakfast"></div><div class="flabel">Which meal from this day?</div>' + mealPick('meal-save'));
-actions['meal-save'] = async (el) => { try { await POST('/api/meals', { name: val('sm-name'), meal: el.dataset.meal, date: S.foodDate }); closeSheet(); toast('Saved.'); go('food'); } catch (e) { fail(e); } };
+actions['meal-save'] = async (el) => { try { await POST('/api/meals', { name: val('sm-name'), meal: el.dataset.meal, date: S.foodDate }); closeSheet(); toast('Saved.'); G.refreshView(); } catch (e) { fail(e); } };
 actions['meal-go'] = (el) => sheet('<h2 class="title" style="font-size:22px">Add "' + esc(el.dataset.name) + '"</h2><p class="sub" style="margin-bottom:14px">Which meal?</p>' + mealPick('meal-log', ' data-id="' + el.dataset.id + '"'));
-actions['meal-log'] = async (el) => { try { await POST('/api/meals/' + el.dataset.id + '/log', { meal: el.dataset.meal, date: S.foodDate }); closeSheet(); S.openMeal = el.dataset.meal; toast('Added.'); go('food'); } catch (e) { fail(e); } };
-actions['meal-del'] = async (el) => { if (confirm('Delete this saved meal?')) { await DEL('/api/meals/' + el.dataset.id); go('food'); } };
+actions['meal-log'] = async (el) => { try { await POST('/api/meals/' + el.dataset.id + '/log', { meal: el.dataset.meal, date: S.foodDate }); closeSheet(); toast('Added to ' + el.dataset.meal + '.'); G.refreshView(); } catch (e) { fail(e); } };
+actions['meal-del'] = async (el) => { if (confirm('Delete this saved meal?')) { await DEL('/api/meals/' + el.dataset.id); G.refreshView(); } };
 
 actions.grocery = () => openPage(pageGrocery, 'food');
 async function pageGrocery() {
@@ -182,13 +170,15 @@ async function bodyExtras() {
   let h = card('<div class="row between"><h3 style="margin:0;font-size:16px">Measurements</h3><button class="btn sm" data-a="meas-new">Log</button></div>' +
     (last ? '<div class="small muted" style="margin:6px 0 10px">' + fmtDate(last.date) + ' · inches</div><div class="tiles">' + ['waist_in', 'hips_in', 'chest_in'].map((k, i) => f(k, ['Waist', 'Hips', 'Chest'][i])).join('') + '</div><div class="tiles">' + ['arm_in', 'thigh_in'].map((k, i) => f(k, ['Arm', 'Thigh'][i])).join('') + '</div>' : '<p class="small muted" style="margin-top:8px">The scale is not the only way to see progress. Log a waist or arm measurement once a month.</p>'));
   const ps = ph.photos;
-  h += card('<div class="row between"><div><h3 style="margin:0;font-size:16px">Progress photos</h3><div class="small muted" style="font-size:12px">Private. Only you can see them. Not even admins.</div></div><button class="btn sm" data-a="photo-add">Add</button></div>' +
-    '<input type="file" id="photo-file" accept="image/*" hidden>' +
-    (ps.length > 1 ? '<div class="row gap8" style="margin-top:12px"><div class="grow"><div class="small muted">First · ' + fmtDate(ps[ps.length - 1].date) + '</div><img class="pimg" src="/api/photos/' + ps[ps.length - 1].id + '/image?size=thumb" alt="First photo"></div><div class="grow"><div class="small muted">Latest · ' + fmtDate(ps[0].date) + '</div><img class="pimg" src="/api/photos/' + ps[0].id + '/image?size=thumb" alt="Latest photo"></div></div>' : '') +
-    (ps.length ? '<div class="photogrid">' + ps.slice(0, 12).map((p) => '<button data-a="photo-open" data-id="' + p.id + '" data-date="' + p.date + '" aria-label="Photo ' + p.date + '"><img src="/api/photos/' + p.id + '/image?size=thumb" alt=""></button>').join('') + '</div>' : ''));
-  const d = hl.days;
-  h += card('<div class="row between"><div><h3 style="margin:0;font-size:16px">Apple Health steps</h3><div class="small muted" style="font-size:12px">' + (d.length ? 'Last sync ' + fmtDate(d[0].date) : 'Send your steps with an iPhone Shortcut') + '</div></div><button class="btn alt sm" data-a="health-setup">' + (d.length ? 'Setup' : 'Set up') + '</button></div>' +
-    (d.length ? '<div class="row gap6" style="margin-top:10px;align-items:flex-end;height:60px">' + (function () { const mx = Math.max.apply(null, d.map((x) => x.steps || 0).concat([1])); return d.slice().reverse().map((x) => '<div style="flex:1;text-align:center"><div style="background:var(--cyan);border-radius:4px;height:' + Math.max(3, (x.steps || 0) / mx * 44) + 'px"></div><div class="small muted" style="font-size:10px">' + new Date(x.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'narrow' }) + '</div></div>').join(''); })() + '</div>' : ''));
+  h += card('<div class="row between"><div><h3 style="margin:0;font-size:16px">Progress photos</h3><div class="small muted" style="font-size:13px">' + (ps.length ? ps.length + ' photo' + (ps.length === 1 ? '' : 's') + ' · latest ' + fmtDate(ps[0].date) : 'Private. Only you can see them. Not even admins.') + '</div></div><button class="btn sm" data-a="photos">' + (ps.length ? 'Open' : 'Add') + '</button></div>' +
+    (ps.length ? '<button class="pstrip" data-a="photos" aria-label="Open progress photos">' + ps.slice(0, 4).map((p) => '<img src="/api/photos/' + p.id + '/image?size=thumb" alt="">').join('') + '</button>' : ''));
+  const d = hl.days, byDate = {}; d.forEach((x) => { byDate[x.date] = x; });
+  const week = []; for (let i = 6; i >= 0; i--) week.push(shiftDate(todayStr(), -i));
+  const mx = Math.max.apply(null, week.map((k) => (byDate[k] || {}).steps || 0).concat([1000]));
+  const latest = d[0];
+  h += card('<div class="row between"><div><h3 style="margin:0;font-size:16px">Apple Health steps</h3><div class="small muted" style="font-size:13px">' + (d.length ? 'Last sync ' + fmtDate(latest.date) : 'Send your steps with an iPhone Shortcut') + '</div></div><button class="btn alt sm" data-a="health-setup">' + (d.length ? 'Setup' : 'Set up') + '</button></div>' +
+    (d.length ? '<div class="steps-now"><b>' + ((latest.steps || 0).toLocaleString()) + '</b> steps ' + (latest.date === todayStr() ? 'today' : 'on ' + fmtDate(latest.date)) + (latest.distance_mi ? ' · ' + latest.distance_mi + ' mi' : '') + '</div>' +
+      '<div class="stepbars">' + week.map((k) => { const v = (byDate[k] || {}).steps || 0; return '<div><span class="v">' + (v ? (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v) : '') + '</span><i style="height:' + Math.max(4, v / mx * 64) + 'px"' + (v ? '' : ' class="z"') + '></i><span class="d">' + new Date(k + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2) + '</span></div>'; }).join('') + '</div>' : ''));
   const ws = (await GET('/api/weights')).weights.slice(-8).reverse();
   if (ws.length) h += card(eyebrow('Recent weigh-ins') + ws.map((w) => '<div class="entry" style="padding:6px 0"><div class="grow">' + fmtDate(w.date) + '</div><b class="mono lime">' + w.weight_lb + ' lb</b><button class="sq" style="width:34px;height:34px;color:var(--rose);margin-left:8px" data-a="weigh-del" data-d="' + w.date + '" aria-label="Delete weigh-in">\u00d7</button></div>').join(''));
   slot('x-bot', h);
@@ -199,22 +189,6 @@ actions['meas-new'] = () => sheet('<h2 class="title" style="font-size:22px">Log 
   '<div class="two"><div class="field"><label>Chest</label><input id="m-chest" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Arm</label><input id="m-arm" class="inputmono" type="number" inputmode="decimal"></div></div>' +
   '<div class="field"><label>Thigh</label><input id="m-thigh" class="inputmono" type="number" inputmode="decimal"></div><button class="btn block" data-a="meas-save">Save</button>');
 actions['meas-save'] = async () => { try { await POST('/api/measurements', { date: todayStr(), waist_in: val('m-waist'), hips_in: val('m-hips'), chest_in: val('m-chest'), arm_in: val('m-arm'), thigh_in: val('m-thigh') }); closeSheet(); go('body'); } catch (e) { fail(e); } };
-
-actions['photo-add'] = () => { const f = $('#photo-file'); if (f) f.click(); };
-document.addEventListener('change', async (ev) => {
-  const f = ev.target;
-  if (!f || f.id !== 'photo-file' || !f.files[0]) return;
-  const fd = new FormData(); fd.append('photo', f.files[0]); fd.append('date', todayStr());
-  toast('Uploading...');
-  try {
-    const res = await fetch('/api/photos', { method: 'POST', headers: { 'X-GymPulse': '1' }, body: fd, credentials: 'same-origin' });
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(j.error), { userMessage: j.error || 'Upload failed.' });
-    toast('Photo saved.'); go('body');
-  } catch (e) { if (e.userMessage) fail(e); else toast("Can't reach the server."); }
-});
-actions['photo-open'] = (el) => sheet('<img src="/api/photos/' + el.dataset.id + '/image" alt="Progress photo" style="width:100%;border-radius:14px;margin-bottom:12px"><div class="row between"><b>' + fmtDate(el.dataset.date) + '</b><button class="btn danger sm" data-a="photo-del" data-id="' + el.dataset.id + '">Delete</button></div>');
-actions['photo-del'] = async (el) => { if (confirm('Delete this photo for good?')) { await DEL('/api/photos/' + el.dataset.id); closeSheet(); go('body'); } };
 
 actions['health-setup'] = async () => {
   sheet('<h2 class="title" style="font-size:22px">Send steps from Apple Health</h2><p class="sub" style="margin-bottom:14px">A web app can\'t read Apple Health itself, so an iPhone Shortcut does the sending. Set up once, about 3 minutes.</p>' +

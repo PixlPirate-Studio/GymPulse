@@ -146,6 +146,8 @@ def test_routine_edit(app):
 def test_food_diary(app):
     c = client(app)
     setup_admin(c)
+    assert c.get("/api/foods/search?q=banana").get_json()["foods"] == []   # no built-in sample foods
+    c.post("/api/foods", json={"name": "Banana", "serving": "1 medium", "calories": 105, "protein": 1.3, "fiber": 3.1, "sugar": 14, "sodium": 1}, headers=H)
     foods = c.get("/api/foods/search?q=banana").get_json()["foods"]
     assert foods and foods[0]["name"] == "Banana"
     assert c.post("/api/diary", json={"food_id": foods[0]["id"], "meal": "breakfast", "servings": 2, "date": "2026-03-04"}, headers=H).status_code == 200

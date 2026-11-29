@@ -45,6 +45,7 @@ APP_VERSION = "1.0.0"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 MEALS = ("breakfast", "lunch", "dinner", "snacks")
+NUTS = ("calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium")
 ACTIVITY = {
     "sedentary": 1.2,
     "light": 1.375,
@@ -67,46 +68,6 @@ DEFAULT_ROUTINE = [
 
 # Starter foods (approximate, typical values). Import the USDA files with
 # import_usda.py for thousands more.  (name, serving, cal, protein, carbs, fat)
-STARTER_FOODS = [
-    ("Banana", "1 medium (118 g)", 105, 1.3, 27, 0.4),
-    ("Apple", "1 medium (182 g)", 95, 0.5, 25, 0.3),
-    ("Orange", "1 medium (131 g)", 62, 1.2, 15.4, 0.2),
-    ("Strawberries", "1 cup (152 g)", 49, 1, 11.7, 0.5),
-    ("Blueberries", "1 cup (148 g)", 84, 1.1, 21.4, 0.5),
-    ("Egg, whole", "1 large (50 g)", 72, 6.3, 0.4, 4.8),
-    ("Oatmeal, cooked", "1 cup (234 g)", 166, 5.9, 28, 3.6),
-    ("Whole wheat bread", "1 slice (28 g)", 70, 3.6, 12, 1),
-    ("Chicken breast, roasted", "6 oz (170 g)", 280, 52, 0, 6),
-    ("Chicken breast, raw", "6 oz (170 g)", 190, 36, 0, 4),
-    ("Ground beef 90% lean, cooked", "3 oz (85 g)", 184, 22, 0, 10),
-    ("Salmon, baked", "3 oz (85 g)", 175, 19, 0, 10),
-    ("Tuna, canned in water", "3 oz (85 g)", 100, 22, 0, 1),
-    ("White rice, cooked", "1 cup (158 g)", 205, 4.2, 45, 0.4),
-    ("Brown rice, cooked", "1 cup (195 g)", 216, 5, 45, 1.8),
-    ("Pasta, cooked", "1 cup (140 g)", 220, 8, 43, 1.3),
-    ("Sweet potato, baked", "1 medium (114 g)", 103, 2.3, 24, 0.2),
-    ("Potato, baked with skin", "1 medium (173 g)", 161, 4.3, 36.6, 0.2),
-    ("Broccoli, cooked", "1 cup (156 g)", 55, 3.7, 11, 0.6),
-    ("Spinach, raw", "1 cup (30 g)", 7, 0.9, 1.1, 0.1),
-    ("Romaine lettuce", "1 cup shredded (47 g)", 8, 0.6, 1.5, 0.1),
-    ("Carrot, raw", "1 medium (61 g)", 25, 0.6, 5.8, 0.1),
-    ("Tomato", "1 medium (123 g)", 22, 1.1, 4.8, 0.2),
-    ("Bell pepper", "1 medium (119 g)", 31, 1, 7.2, 0.3),
-    ("Avocado", "1/2 fruit (100 g)", 160, 2, 9, 15),
-    ("Black beans, cooked", "1/2 cup (86 g)", 114, 7.6, 20.4, 0.5),
-    ("Greek yogurt, plain nonfat", "1 cup (245 g)", 145, 25, 9, 1),
-    ("Milk, 2%", "1 cup (244 g)", 122, 8.1, 11.7, 4.8),
-    ("Milk, skim", "1 cup (245 g)", 83, 8.3, 12.2, 0.2),
-    ("Cheddar cheese", "1 oz (28 g)", 113, 7, 0.4, 9.3),
-    ("Almonds", "1 oz (28 g)", 164, 6, 6, 14),
-    ("Peanut butter", "2 tbsp (32 g)", 190, 7, 7, 16),
-    ("Olive oil", "1 tbsp (13.5 g)", 119, 0, 0, 13.5),
-    ("Butter", "1 tbsp (14 g)", 102, 0.1, 0, 11.5),
-    ("Orange juice", "1 cup (248 g)", 112, 1.7, 26, 0.5),
-    ("Soda (cola)", "12 oz can", 140, 0, 39, 0),
-    ("Coffee, black", "1 cup (237 g)", 2, 0.3, 0, 0),
-]
-
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -298,16 +259,22 @@ def create_app():
                                    ("session_exercises", "note", "TEXT DEFAULT ''"),
                                    ("session_exercises", "reps", "TEXT DEFAULT ''"),
                                    ("session_exercises", "seconds", "INTEGER NOT NULL DEFAULT 75"),
-                                   ("profiles", "rest_note", "INTEGER NOT NULL DEFAULT 1")))
+                                   ("profiles", "rest_note", "INTEGER NOT NULL DEFAULT 1"),
+                                   ("foods", "fiber", "REAL DEFAULT 0"), ("foods", "sugar", "REAL DEFAULT 0"),
+                                   ("foods", "sodium", "REAL DEFAULT 0"),
+                                   ("diary", "fiber", "REAL DEFAULT 0"), ("diary", "sugar", "REAL DEFAULT 0"),
+                                   ("diary", "sodium", "REAL DEFAULT 0"), ("diary", "created_at", "INTEGER DEFAULT 0"),
+                                   ("recipes", "fiber", "REAL DEFAULT 0"), ("recipes", "sugar", "REAL DEFAULT 0"),
+                                   ("recipes", "sodium", "REAL DEFAULT 0"), ("recipes", "description", "TEXT DEFAULT ''"),
+                                   ("recipes", "items", "TEXT DEFAULT ''"), ("recipes", "photo", "INTEGER NOT NULL DEFAULT 0"),
+                                   ("recipes", "prep_minutes", "INTEGER DEFAULT 0"), ("recipes", "cook_minutes", "INTEGER DEFAULT 0")))
         for mod in MODULES:
             boot.executescript(mod.SCHEMA)
             add_missing_columns(boot, getattr(mod, "MIGRATIONS", ()))
             boot.executescript(getattr(mod, "POST_SCHEMA", ""))
         boot.execute("INSERT OR IGNORE INTO plans(user_id,name) SELECT DISTINCT user_id, plan FROM routine")
-        if boot.execute("SELECT COUNT(*) FROM foods WHERE owner_id IS NULL").fetchone()[0] == 0:
-            boot.executemany(
-                "INSERT INTO foods(owner_id,name,serving,calories,protein,carbs,fat,source) "
-                "VALUES(NULL,?,?,?,?,?,?, 'starter')", STARTER_FOODS)
+        # The old built-in sample foods are gone; search covers your own foods, scans and the USDA import.
+        boot.execute("DELETE FROM foods WHERE source='starter'")
         boot.commit()
 
     def db():
@@ -1096,7 +1063,9 @@ def create_app():
         st = body_stats(uid)
         cal = st["goal_cal"] or 2000
         return {"calories": cal, "protein": int(round(cal * 0.25 / 4)), "carbs": int(round(cal * 0.45 / 4)),
-                "fat": int(round(cal * 0.30 / 9)), "personalized": st["personalized"]}
+                "fat": int(round(cal * 0.30 / 9)), "fiber": int(round(cal / 1000.0 * 14)),
+                "sugar": int(round(cal * 0.10 / 4)), "sodium": 2300,
+                "personalized": st["personalized"], "stay_cal": st.get("stay_cal"), "goal_weight_lb": st.get("goal_weight_lb")}
 
     @app.get("/api/foods/search")
     @login_required()
@@ -1128,7 +1097,8 @@ def create_app():
             return None
         return {"name": name, "brand": text(b.get("brand"), 60), "serving": text(b.get("serving"), 60) or "1 serving",
                 "calories": cal, "protein": num(b.get("protein"), 0, 500, 0), "carbs": num(b.get("carbs"), 0, 800, 0),
-                "fat": num(b.get("fat"), 0, 500, 0)}
+                "fat": num(b.get("fat"), 0, 500, 0), "fiber": num(b.get("fiber"), 0, 300, 0),
+                "sugar": num(b.get("sugar"), 0, 800, 0), "sodium": num(b.get("sodium"), 0, 20000, 0)}
 
     @app.post("/api/foods")
     @login_required()
@@ -1137,8 +1107,10 @@ def create_app():
         if not f:
             return err("Please enter a name and the calories.")
         cur = db().execute(
-            "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,source) VALUES(?,?,?,?,?,?,?,?, 'custom')",
-            (g.user["id"], f["name"], f["brand"], f["serving"], f["calories"], f["protein"], f["carbs"], f["fat"]))
+            "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,fiber,sugar,sodium,source) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?, 'custom')",
+            (g.user["id"], f["name"], f["brand"], f["serving"], f["calories"], f["protein"], f["carbs"], f["fat"],
+             f["fiber"], f["sugar"], f["sodium"]))
         db().commit()
         return jsonify({"food": one("SELECT * FROM foods WHERE id=?", (cur.lastrowid,))})
 
@@ -1165,7 +1137,10 @@ def create_app():
                 "calories": round(kcal * factor, 1),
                 "protein": round((num(n.get("proteins_100g"), 0, 100, 0)) * factor, 1),
                 "carbs": round((num(n.get("carbohydrates_100g"), 0, 100, 0)) * factor, 1),
-                "fat": round((num(n.get("fat_100g"), 0, 100, 0)) * factor, 1)}
+                "fat": round((num(n.get("fat_100g"), 0, 100, 0)) * factor, 1),
+                "fiber": round((num(n.get("fiber_100g"), 0, 100, 0)) * factor, 1),
+                "sugar": round((num(n.get("sugars_100g"), 0, 100, 0)) * factor, 1),
+                "sodium": round((num(n.get("sodium_100g"), 0, 100, 0)) * 1000 * factor)}
 
     app.fetch_off = fetch_off  # lets the tests swap in a fake
 
@@ -1184,10 +1159,10 @@ def create_app():
         if not found:
             return err("That barcode wasn't found. You can add the food yourself.", 404)
         cur = db().execute(
-            "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,source,barcode) "
-            "VALUES(NULL,?,?,?,?,?,?,?, 'off', ?)",
+            "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,fiber,sugar,sodium,source,barcode) "
+            "VALUES(NULL,?,?,?,?,?,?,?,?,?,?, 'off', ?)",
             (found["name"], found["brand"], found["serving"], found["calories"], found["protein"],
-             found["carbs"], found["fat"], code))
+             found["carbs"], found["fat"], found.get("fiber", 0), found.get("sugar", 0), found.get("sodium", 0), code))
         db().commit()
         return jsonify({"food": one("SELECT * FROM foods WHERE id=?", (cur.lastrowid,))})
 
@@ -1196,15 +1171,16 @@ def create_app():
     def api_diary_get():
         d = valid_date(request.args.get("date"))
         entries = rows("SELECT * FROM diary WHERE user_id=? AND date=? ORDER BY id", (g.user["id"], d))
-        tot = {k: round(sum(e[k] for e in entries), 1) for k in ("calories", "protein", "carbs", "fat")}
+        tot = {k: round(sum((e[k] or 0) for e in entries), 1) for k in NUTS}
         return jsonify({"date": d, "entries": entries, "totals": tot, "goals": goals_for(g.user["id"])})
 
-    def add_diary(uid, d, meal, name, serving, servings, cal, pro, carb, fat, food_id=None):
+    def add_diary(uid, d, meal, name, serving, servings, cal, pro, carb, fat, food_id=None, fiber=0, sugar=0, sodium=0):
         db().execute(
-            "INSERT INTO diary(user_id,date,meal,food_id,name,serving,servings,calories,protein,carbs,fat) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO diary(user_id,date,meal,food_id,name,serving,servings,calories,protein,carbs,fat,fiber,sugar,sodium,created_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (uid, d, meal, food_id, name, serving, servings,
-             round(cal * servings, 1), round(pro * servings, 1), round(carb * servings, 1), round(fat * servings, 1)))
+             round(cal * servings, 1), round(pro * servings, 1), round(carb * servings, 1), round(fat * servings, 1),
+             round((fiber or 0) * servings, 1), round((sugar or 0) * servings, 1), round((sodium or 0) * servings), now()))
         db().commit()
 
     @app.post("/api/diary")
@@ -1217,8 +1193,26 @@ def create_app():
         if not (meal and servings and f):
             return err("Pick a food, a meal and how much you ate.")
         add_diary(g.user["id"], valid_date(b.get("date")), meal, f["name"], f["serving"], servings,
-                  f["calories"], f["protein"], f["carbs"], f["fat"], f["id"])
+                  f["calories"], f["protein"], f["carbs"], f["fat"], f["id"], f["fiber"], f["sugar"], f["sodium"])
         return jsonify({"ok": True})
+
+    @app.put("/api/diary/<int:eid>")
+    @login_required()
+    def api_diary_edit(eid):
+        """Change how much you ate, or move it to another meal. Numbers scale with the servings."""
+        e = one("SELECT * FROM diary WHERE id=? AND user_id=?", (eid, g.user["id"]))
+        if not e:
+            return err("That entry is gone.", 404)
+        b = body()
+        meal = b.get("meal") if b.get("meal") in MEALS else e["meal"]
+        servings = num(b.get("servings"), 0.05, 50) if b.get("servings") is not None else e["servings"]
+        if not servings:
+            return err("Type how many servings.")
+        k = servings / (e["servings"] or 1)
+        db().execute("UPDATE diary SET meal=?, servings=?, " + ", ".join("%s=ROUND(COALESCE(%s,0)*?,1)" % (n, n) for n in NUTS) +
+                     " WHERE id=?", [meal, servings] + [k] * len(NUTS) + [eid])
+        db().commit()
+        return jsonify({"entry": one("SELECT * FROM diary WHERE id=?", (eid,))})
 
     @app.delete("/api/diary/<int:eid>")
     @login_required()
@@ -1353,6 +1347,10 @@ def create_app():
 
     def recipe_card(r):
         uid = g.user["id"]
+        try:
+            r["items"] = json.loads(r.get("items") or "[]")
+        except ValueError:
+            r["items"] = []
         r["owner"] = (one("SELECT COALESCE(NULLIF(display_name,''), username) AS n FROM users WHERE id=?", (r["owner_id"],)) or {}).get("n", "?")
         r["cheers"] = one("SELECT COUNT(*) AS c FROM recipe_cheers WHERE recipe_id=?", (r["id"],))["c"]
         r["cheered"] = bool(one("SELECT 1 AS x FROM recipe_cheers WHERE recipe_id=? AND user_id=?", (r["id"], uid)))
@@ -1383,12 +1381,38 @@ def create_app():
         title = text(b.get("title"), 90)
         if not title:
             return None, "Please give your recipe a title."
-        return {"title": title, "servings": int(num(b.get("servings"), 1, 50, 1)),
-                "minutes": int(num(b.get("minutes"), 0, 1440, 0)),
-                "ingredients": text(b.get("ingredients"), 4000), "steps": text(b.get("steps"), 6000),
-                "calories": num(b.get("calories"), 0, 5000, 0), "protein": num(b.get("protein"), 0, 500, 0),
-                "carbs": num(b.get("carbs"), 0, 800, 0), "fat": num(b.get("fat"), 0, 500, 0),
-                "shared": 1 if b.get("shared", True) else 0}, None
+        servings = int(num(b.get("servings"), 1, 50, 1))
+        items = []
+        for it in (b.get("items") or [])[:60]:
+            if not isinstance(it, dict):
+                continue
+            nm = text(it.get("name"), 90)
+            amt = num(it.get("servings"), 0.01, 100, 1)
+            if not nm:
+                continue
+            row = {"name": nm, "serving": text(it.get("serving"), 60) or "1 serving", "servings": amt,
+                   "food_id": int(num(it.get("food_id"), 0, 10 ** 12, 0)) or None}
+            for n, hi in (("calories", 5000), ("protein", 500), ("carbs", 800), ("fat", 500), ("fiber", 300),
+                          ("sugar", 800), ("sodium", 20000)):
+                row[n] = num(it.get(n), 0, hi, 0)   # per one serving of the ingredient
+            items.append(row)
+        prep, cook = int(num(b.get("prep_minutes"), 0, 1440, 0)), int(num(b.get("cook_minutes"), 0, 1440, 0))
+        r = {"title": title, "servings": servings, "description": text(b.get("description"), 600),
+             "prep_minutes": prep, "cook_minutes": cook,
+             "minutes": (prep + cook) or int(num(b.get("minutes"), 0, 1440, 0)),
+             "ingredients": text(b.get("ingredients"), 4000), "steps": text(b.get("steps"), 6000),
+             "items": json.dumps(items), "shared": 1 if b.get("shared", True) else 0}
+        if items:   # nutrition per serving comes from the ingredients
+            for n in NUTS:
+                r[n] = round(sum(i[n] * i["servings"] for i in items) / servings, 1)
+        else:
+            for n, hi in (("calories", 5000), ("protein", 500), ("carbs", 800), ("fat", 500), ("fiber", 300),
+                          ("sugar", 800), ("sodium", 20000)):
+                r[n] = num(b.get(n), 0, hi, 0)
+        return r, None
+
+    RECIPE_COLS = ("title", "servings", "minutes", "prep_minutes", "cook_minutes", "description", "ingredients",
+                   "steps", "items", "calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium", "shared")
 
     @app.post("/api/recipes")
     @login_required()
@@ -1397,10 +1421,8 @@ def create_app():
         if problem:
             return err(problem)
         cur = db().execute(
-            "INSERT INTO recipes(owner_id,title,servings,minutes,ingredients,steps,calories,protein,carbs,fat,shared,created_at) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-            (g.user["id"], r["title"], r["servings"], r["minutes"], r["ingredients"], r["steps"], r["calories"],
-             r["protein"], r["carbs"], r["fat"], r["shared"], now()))
+            "INSERT INTO recipes(owner_id," + ",".join(RECIPE_COLS) + ",created_at) VALUES(" + ",".join("?" * (len(RECIPE_COLS) + 2)) + ")",
+            [g.user["id"]] + [r[c] for c in RECIPE_COLS] + [now()])
         rid = cur.lastrowid
         if r["shared"]:
             db().execute("INSERT INTO events(user_id,type,text,ref_id,created_at) VALUES(?,?,?,?,?)",
@@ -1417,10 +1439,8 @@ def create_app():
         r, problem = clean_recipe(body())
         if problem:
             return err(problem)
-        db().execute("UPDATE recipes SET title=?,servings=?,minutes=?,ingredients=?,steps=?,calories=?,protein=?,"
-                     "carbs=?,fat=?,shared=? WHERE id=?",
-                     (r["title"], r["servings"], r["minutes"], r["ingredients"], r["steps"], r["calories"],
-                      r["protein"], r["carbs"], r["fat"], r["shared"], rid))
+        db().execute("UPDATE recipes SET " + ",".join(c + "=?" for c in RECIPE_COLS) + " WHERE id=?",
+                     [r[c] for c in RECIPE_COLS] + [rid])
         db().commit()
         return jsonify({"id": rid})
 
@@ -1428,8 +1448,64 @@ def create_app():
     @login_required()
     def api_recipe_delete(rid):
         db().execute("DELETE FROM events WHERE type='recipe' AND ref_id=? AND user_id=?", (rid, g.user["id"]))
+        if one("SELECT id FROM recipes WHERE id=? AND owner_id=?", (rid, g.user["id"])):
+            pth = recipe_photo_path(rid)
+            if os.path.exists(pth):
+                os.unlink(pth)
         db().execute("DELETE FROM recipes WHERE id=? AND owner_id=?", (rid, g.user["id"]))
         db().commit()
+        return jsonify({"ok": True})
+
+    # ---- recipe photos (seen by whoever can see the recipe) ----
+    recipe_dir = os.path.join(data_dir, "recipe_photos")
+
+    def recipe_photo_path(rid):
+        return os.path.join(recipe_dir, "%d.jpg" % rid)
+
+    @app.post("/api/recipes/<int:rid>/photo")
+    @login_required()
+    def api_recipe_photo_up(rid):
+        from PIL import Image, ImageOps
+        r = one("SELECT * FROM recipes WHERE id=? AND owner_id=?", (rid, g.user["id"]))
+        if not r:
+            return err("Recipe not found.", 404)
+        f = request.files.get("photo")
+        if not f:
+            return err("Choose a photo first.")
+        try:
+            img = Image.open(f.stream)
+            img.verify()
+            f.stream.seek(0)
+            img = ImageOps.exif_transpose(Image.open(f.stream)).convert("RGB")
+        except Exception:
+            return err("That file does not look like a photo.")
+        os.makedirs(recipe_dir, exist_ok=True)
+        img.thumbnail((1400, 1400))
+        img.save(recipe_photo_path(rid), "JPEG", quality=84)   # re-saving drops location data
+        db().execute("UPDATE recipes SET photo=photo+1 WHERE id=?", (rid,))
+        db().commit()
+        return jsonify({"ok": True})
+
+    @app.get("/api/recipes/<int:rid>/photo")
+    @login_required()
+    def api_recipe_photo_get(rid):
+        r = one("SELECT * FROM recipes WHERE id=?", (rid,))
+        pth = recipe_photo_path(rid)
+        if not r or not can_see_recipe(r) or not r["photo"] or not os.path.exists(pth):
+            return err("Not found.", 404)
+        resp = send_file(pth, mimetype="image/jpeg")
+        resp.headers["Cache-Control"] = "private, max-age=604800"
+        return resp
+
+    @app.delete("/api/recipes/<int:rid>/photo")
+    @login_required()
+    def api_recipe_photo_del(rid):
+        if one("SELECT id FROM recipes WHERE id=? AND owner_id=?", (rid, g.user["id"])):
+            pth = recipe_photo_path(rid)
+            if os.path.exists(pth):
+                os.unlink(pth)
+            db().execute("UPDATE recipes SET photo=0 WHERE id=?", (rid,))
+            db().commit()
         return jsonify({"ok": True})
 
     @app.post("/api/recipes/<int:rid>/cheer")
@@ -1472,7 +1548,7 @@ def create_app():
         if not (meal and servings):
             return err("Pick a meal and how much you ate.")
         add_diary(g.user["id"], valid_date(b.get("date")), meal, r["title"], "1 serving", servings,
-                  r["calories"], r["protein"], r["carbs"], r["fat"])
+                  r["calories"], r["protein"], r["carbs"], r["fat"], None, r["fiber"], r["sugar"], r["sodium"])
         return jsonify({"ok": True})
 
     # =====================================================================

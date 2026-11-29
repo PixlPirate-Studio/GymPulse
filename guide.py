@@ -18,6 +18,9 @@ CREATE TABLE IF NOT EXISTS photos(
   created_at INTEGER NOT NULL
 );
 """
+MIGRATIONS = (("photos", "time", "TEXT DEFAULT ''"), ("photos", "weight_lb", "REAL"),
+              ("photos", "label", "TEXT DEFAULT ''"))
+LABELS = ("Front", "Side", "Back", "Flex", "Other")
 
 # slug, name, category, kind, sets, reps, seconds, aliases, muscles, setup, how, mistakes, tip
 G = [
@@ -234,12 +237,30 @@ def register(app, h):
     def small_json_only():
         # Only photo uploads may be big; everything else stays small.
         if request.path.startswith("/api/") and request.path != "/api/photos" \
+                and not re.match(r"^/api/recipes/\d+/photo$", request.path) \
                 and (request.content_length or 0) > 1024 * 1024:
             return err("That request is too large.", 413)
 
     def paths(pid, uid):
         base = os.path.join(photo_dir, str(uid))
         return os.path.join(base, "%d.jpg" % pid), os.path.join(base, "%d_t.jpg" % pid)
+
+    def photo_info(src):
+        t = (src.get("time") or "").strip()
+        return {"date": h.valid_date(src.get("date")), "time": t if re.match(r"^\d{2}:\d{2}$", t) else "",
+                "weight_lb": num(src.get("weight_lb"), 50, 1000), "label": src.get("label") if src.get("label") in LABELS else "",
+                "note": text(src.get("note"), 300)}
+
+    @app.put("/api/photos/<int:pid>")
+    @login_required()
+    def api_photo_edit(pid):
+        if not one("SELECT id FROM photos WHERE id=? AND user_id=?", (pid, g.user["id"])):
+            return err("Not found.", 404)
+        i = photo_info(body())
+        db().execute("UPDATE photos SET date=?, time=?, weight_lb=?, label=?, note=? WHERE id=?",
+                     (i["date"], i["time"], i["weight_lb"], i["label"], i["note"], pid))
+        db().commit()
+        return api_photos()
 
     @app.post("/api/photos")
     @login_required()
@@ -260,8 +281,9 @@ def register(app, h):
             img = ImageOps.exif_transpose(img).convert("RGB")
         except Exception:
             return err("That file does not look like a photo.")
-        pid = db().execute("INSERT INTO photos(user_id,date,note,created_at) VALUES(?,?,?,?)",
-                           (uid, h.valid_date(request.form.get("date")), text(request.form.get("note"), 80), h.now())).lastrowid
+        info = photo_info(request.form)
+        pid = db().execute("INSERT INTO photos(user_id,date,time,weight_lb,label,note,created_at) VALUES(?,?,?,?,?,?,?)",
+                           (uid, info["date"], info["time"], info["weight_lb"], info["label"], info["note"], h.now())).lastrowid
         full_p, thumb_p = paths(pid, uid)
         os.makedirs(os.path.dirname(full_p), exist_ok=True)
         big = img.copy()
@@ -276,7 +298,8 @@ def register(app, h):
     @app.get("/api/photos")
     @login_required()
     def api_photos():
-        return jsonify({"photos": rows("SELECT id, date, note FROM photos WHERE user_id=? ORDER BY date DESC, id DESC",
+        return jsonify({"photos": rows("SELECT id, date, time, weight_lb, label, note FROM photos WHERE user_id=? "
+                                       "ORDER BY date DESC, time DESC, id DESC",
                                        (g.user["id"],))})
 
     @app.get("/api/photos/<int:pid>/image")

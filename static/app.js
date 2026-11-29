@@ -38,6 +38,7 @@ const P = {
   dumb: 'M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11',
   sun: 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4M12 8a4 4 0 100 8 4 4 0 000-8z',
   drop: 'M12 3s6 6.4 6 11a6 6 0 01-12 0c0-4.6 6-11 6-11z',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 100-8 4 4 0 000 8z',
   play: 'M10 8.5v7l5.5-3.5L10 8.5zM12 3a9 9 0 110 18 9 9 0 010-18z',
   moon: 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z',
   edit: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z'
@@ -577,7 +578,7 @@ async function viewTrain() {
   let h = pageHead('Plan your session', 'Train', themeBtn());
   if (S.session) h += '<div class="card hi tight"><div class="row between"><div><b>Workout in progress</b><div class="small muted">' + esc(S.session.plan || '') + '</div></div><button class="btn sm" data-a="tab" data-t="today">Resume</button></div></div>';
   h += '<div class="lbl">Your level</div><div class="seg3">' + ['Starting', 'Comfortable', 'Ready'].map((l, i) => '<button class="' + (t.level === i ? 'on' : '') + '" data-a="train-level" data-v="' + i + '">' + l + '</button>').join('') + '</div><p class="lvld">' + esc(LVL_TXT[t.level][1]) + '</p>';
-  h += '<div class="lbl">Time at the gym</div><div class="lens4">' + [20, 30, 45, 60].map((m) => '<button class="' + (t.minutes === m ? 'on' : '') + '" data-a="train-len" data-v="' + m + '">' + m + ' min</button>').join('') + '</div>';
+  h += '<div class="lbl">Time at the gym</div><div class="lens4">' + [30, 45, 60].map((m) => '<button class="' + (t.minutes === m ? 'on' : '') + '" data-a="train-len" data-v="' + m + '">' + m + ' min</button>').join('') + '</div>';
   h += '<div class="qt stat"><div class="c1"><span class="n">' + pv.count + '</span><small>exercises</small></div><div class="c2"><span class="n">' + pv.est_min + '</span><small>minutes</small></div><div class="c3"><span class="n">' + pv.sets + '</span><small>sets each</small></div></div>';
   h += '<div class="plist">' + pv.exercises.map((e, i) => {
     const mus = e.muscles ? e.muscles : (e.slug && window.GPAnim && window.GPAnim.has(e.slug) ? window.GPAnim.groups(e.slug).join(', ') : (e.category || ''));
@@ -598,8 +599,8 @@ async function viewMe() {
   const row = (ic, k, t, sub, a) => '<button class="grow2" data-a="' + a + '"><span class="ci ' + k + '">' + I(ic) + '</span><span class="grow" style="min-width:0"><b>' + t + '</b><span class="m">' + sub + '</span></span>' + I('next', 'go') + '</button>';
   let h = '<div class="prof"><div class="me-av">' + esc(S.me.name[0].toUpperCase()) + '</div><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div></div>';
   h += '<div class="qt stat ctr"><div class="c1"><span class="n">' + prog.streak + '</span><small>day streak</small></div><div class="c2"><span class="n">' + prog.week.workouts + '/' + (prog.workouts_per_week || 3) + '</span><small>this week</small></div><div class="c3"><span class="n">' + prog.total_sessions + '</span><small>sessions</small></div></div>';
-  h += '<div class="grp">' + row('progress', 'k2', 'Progress', 'Weight chart, weekly goals', 'tab" data-t="progress') + row('body', 'k1', 'Body &amp; goals', 'Height, weight, calories', 'tab" data-t="body') + row('history', 'k3', 'History', 'Past workouts', 'tab" data-t="history') + '</div>';
-  h += '<div class="grp">' + row('dumb', 'k2', 'My workouts', 'Rename, reorder, edit', 'routine') + row('play', 'k1', 'Exercise library', 'Animated how-to for every move', 'lib') + row('clock', 'k3', 'Start here', 'Gym words and how hard it should feel', 'guide') + row('gear', 'k4', 'Settings', 'Alerts, reminders' + (S.me.role === 'admin' ? ', users' : ''), 'settings') + '</div>';
+  h += '<div class="grp">' + row('progress', 'k3', 'Progress', 'Weight chart, weekly goals', 'tab" data-t="progress') + row('body', 'k3', 'Body &amp; goals', 'Height, weight, calories', 'tab" data-t="body') + row('camera', 'k3', 'Progress photos', 'Private photos with date, weight and notes', 'photos') + row('history', 'k3', 'History', 'Past workouts', 'tab" data-t="history') + '</div>';
+  h += '<div class="grp">' + row('dumb', 'k3', 'My workouts', 'Rename, reorder, edit', 'routine') + row('play', 'k3', 'Exercise library', 'Animated how-to for every move', 'lib') + row('clock', 'k3', 'Start here', 'Gym words and how hard it should feel', 'guide') + row('gear', 'k3', 'Settings', 'Alerts, reminders' + (S.me.role === 'admin' ? ', users' : ''), 'settings') + '</div>';
   setApp(h);
 }
 
@@ -679,34 +680,57 @@ async function viewBody() {
 
 // ---------- Food ----------
 function foodTitle(d) { return (d === todayStr() ? 'Today · ' : '') + new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }); }
+const NUT = [['calories', 'Calories', '', 'cal'], ['protein', 'Protein', 'g', 'g'], ['carbs', 'Carbs', 'g', 'g'], ['fat', 'Fat', 'g', 'g'], ['fiber', 'Fiber', 'g', 'g'], ['sugar', 'Sugar', 'g', 'g'], ['sodium', 'Sodium', 'mg', 'mg']];
+const MEAL_NAMES = ['breakfast', 'lunch', 'dinner', 'snacks'];
+const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+const nfmt = (v) => r0(v || 0).toLocaleString();
+// One tile per nutrient with a small progress bar. cls = c1/c2/c3 color.
+const nutTile = (label, have, goal, unit, cls) => '<div class="' + cls + ' nt"><b>' + label + '</b><span class="n">' + nfmt(have) + '<small>/' + nfmt(goal) + unit + '</small></span><i class="tb"><i style="width:' + Math.min(100, goal ? (have || 0) / goal * 100 : 0).toFixed(1) + '%"></i></i></div>';
+function goalNote(g) {
+  if (!g.personalized || !g.stay_cal) return 'Add your height, weight and goal on Body &amp; goals and we\'ll work out a daily goal just for you.';
+  const diff = g.stay_cal - g.calories;
+  if (diff > 0) return 'Your body burns about ' + nfmt(g.stay_cal) + ' cal a day. Eating ' + nfmt(diff) + ' less than that each day helps you lose about 1 lb a week.';
+  if (diff < 0) return 'Your body burns about ' + nfmt(g.stay_cal) + ' cal a day. Eating ' + nfmt(-diff) + ' more than that helps you gain slowly.';
+  return 'This is about what your body burns in a day, so your weight should stay the same.';
+}
+// Keep the scroll position when a page redraws (no jump to the top).
+function refreshView() {
+  if (S.pageFn) return S.pageFn();
+  const y = window.scrollY;
+  const fn = { today: viewToday, train: viewTrain, food: viewFood, progress: viewProgress, friends: viewFriends, me: viewMe, body: viewBody, history: viewHistory }[S.tab];
+  return fn().then(() => { window.scrollTo(0, y); ext('after', S.tab); }).catch(() => {});
+}
 async function viewFood() {
-  const [d, prof, prog, act] = await Promise.all([GET('/api/diary?date=' + S.foodDate), GET('/api/profile'), GET('/api/progress?today=' + todayStr()), GET('/api/session/active')]);
-  S.profile = prof.profile; S.stats = prof.stats;
-  const t = d.totals, g = d.goals, left = g.calories - t.calories, pct = Math.min(1, t.calories / g.calories), C = 2 * Math.PI * 54;
-  const todayDone = (prog.week.days.find((x) => x.date === todayStr()) || {}).worked;
-  const workout = (act.session || (S.doc && !S.doc.ended_at)) ? ['in progress', 'cyan'] : todayDone ? ['done', 'lime'] : ['not yet', 'muted'];
+  const [d, prof, prog, act, w, ml] = await Promise.all([GET('/api/diary?date=' + S.foodDate), GET('/api/profile'), GET('/api/progress?today=' + todayStr()), GET('/api/session/active'),
+    GET('/api/water?date=' + S.foodDate).catch(() => ({ oz: 0, goal_oz: 64 })), GET('/api/meals').catch(() => ({ meals: [] }))]);
+  S.profile = prof.profile; S.stats = prof.stats; S.water = w;
+  const t = d.totals, g = d.goals, left = g.calories - t.calories, pct = Math.min(1, t.calories / g.calories);
   const fdate = new Date(S.foodDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   let h = pageHead((S.foodDate === todayStr() ? 'Today · ' : '') + esc(fdate), 'Food', themeBtn() + '<div class="daynav"><button class="sq" data-a="food-day" data-d="-1" aria-label="Previous day">' + I('back') + '</button><button class="sq" data-a="food-day" data-d="1" aria-label="Next day">' + I('next') + '</button></div>');
-  h += '<div class="kcal"><div class="l">Calories ' + (left < 0 ? 'over' : 'left') + (S.foodDate === todayStr() ? ' today' : '') + '</div><div class="big">' + r0(Math.abs(left)).toLocaleString() + '</div><div class="bar"><i style="width:' + (pct * 100).toFixed(1) + '%"></i></div>' +
-    '<div class="ft"><span>Eaten ' + r0(t.calories).toLocaleString() + '</span><span>Goal ' + g.calories.toLocaleString() + '</span></div>' +
-    '<div class="nt">Workout today: ' + workout[0] + '. ' + (g.personalized && S.stats.stay_cal ? 'Goal = the ~' + S.stats.stay_cal.toLocaleString() + ' cal to stay the same weight' + (S.stats.goal_cal < S.stats.stay_cal ? ', minus 500, to lose about 1 lb a week.' : S.stats.goal_cal > S.stats.stay_cal ? ', plus 300, to gain slowly.' : '.') : 'Add your body stats on Body &amp; goals for a personal goal.') + '</div></div>';
-  h += '<div class="qt stat mac">' + [['Protein', t.protein, g.protein, 'c2'], ['Carbs', t.carbs, g.carbs, 'c1'], ['Fat', t.fat, g.fat, 'c3']].map((m) => '<div class="' + m[3] + '"><b>' + m[0] + '</b><span class="n">' + r0(m[1]) + '<small>/' + m[2] + 'g</small></span></div>').join('') + '</div>';
-  h += '<div id="x-top"></div>';
-  ['breakfast', 'lunch', 'dinner', 'snacks'].forEach((m) => {
-    const es = d.entries.filter((e) => e.meal === m), cals = r0(es.reduce((a, e) => a + e.calories, 0)), open = S.openMeal === m;
-    h += '<div class="meal"><div class="hd"><div class="grow" data-a="open-meal" data-m="' + m + '" style="cursor:pointer;min-width:0"><b>' + m + '</b>' + (es.length ? '<span class="c">' + cals + ' cal</span>' : '') + '<div class="s">' + (es.length ? esc(es.map((e) => e.name).join(', ')) : 'Nothing logged yet') + '</div></div>' +
-      '<button class="sq add" data-a="add-food" data-meal="' + m + '" aria-label="Add to ' + m + '">' + I('plus') + '</button></div>' +
-      (open ? es.map((e) => '<div class="entry"><div class="grow"><div style="font-weight:600">' + esc(e.name) + '</div><div class="small muted">' + e.servings + ' × ' + esc(e.serving) + '</div></div><div class="mono" style="font-weight:700">' + r0(e.calories) + '</div><button class="sq" data-a="del-entry" data-id="' + e.id + '" aria-label="Remove" style="width:36px;height:36px">' + I('dots').replace('<path d="' + P.dots + '"/>', '<path d="M6 6l12 12M18 6L6 18"/>') + '</button></div>').join('') : '') + '</div>';
+  h += '<button class="kcal" data-a="nutrition" aria-label="See all nutrition for this day"><div class="row between"><div class="l">Calories ' + (left < 0 ? 'over' : 'left') + (S.foodDate === todayStr() ? ' today' : '') + '</div><span class="more">Details ' + I('next') + '</span></div><div class="big">' + nfmt(Math.abs(left)) + '</div><div class="bar"><i style="width:' + (pct * 100).toFixed(1) + '%"></i></div>' +
+    '<div class="eq"><div><b>' + nfmt(g.calories) + '</b><span>Goal</span></div><em>−</em><div><b>' + nfmt(t.calories) + '</b><span>Food</span></div><em>=</em><div><b>' + (left < 0 ? '−' : '') + nfmt(Math.abs(left)) + '</b><span>' + (left < 0 ? 'Over' : 'Left') + '</span></div></div>' +
+    '<div class="nt">' + goalNote(g) + '</div></button>';
+  h += '<div class="qt stat mac">' + nutTile('Protein', t.protein, g.protein, 'g', 'c2') + nutTile('Carbs', t.carbs, g.carbs, 'g', 'c1') + nutTile('Fat', t.fat, g.fat, 'g', 'c3') + '</div>';
+  h += '<div class="qt stat mac sm3">' + nutTile('Fiber', t.fiber, g.fiber, 'g', 'c3') + nutTile('Sugar', t.sugar, g.sugar, 'g', 'c3') + nutTile('Sodium', t.sodium, g.sodium, 'mg', 'c3') + '</div>';
+  const wp = Math.min(100, w.oz / w.goal_oz * 100);
+  h += '<div class="card wcard"><div class="row between"><div><div class="eyebrow" style="font-size:11px">Water</div><div><b class="wnum">' + r0(w.oz) + '</b> <span class="muted small">of ' + w.goal_oz + ' oz</span></div></div>' +
+    '<div class="row gap6"><button class="btn alt sm" data-a="water" data-oz="8">+8 oz</button><button class="btn alt sm" data-a="water" data-oz="16">+16 oz</button><button class="sq" style="width:40px;height:40px" data-a="water-edit" aria-label="Edit water">' + I('edit') + '</button></div></div><div class="bar8" style="margin-top:12px"><i style="width:' + wp + '%"></i></div></div>';
+  MEAL_NAMES.forEach((m) => {
+    const es = d.entries.filter((e) => e.meal === m), cals = es.reduce((a, e) => a + e.calories, 0);
+    h += '<div class="meal"><div class="hd"><button class="grow mopen" data-a="meal-page" data-m="' + m + '"><b>' + m + '</b>' + (es.length ? '<span class="c">' + nfmt(cals) + ' cal</span>' : '') + '<div class="s">' + (es.length ? es.length + ' item' + (es.length === 1 ? '' : 's') + ' · ' + esc(es.map((e) => e.name).join(', ')) : 'Nothing logged yet') + '</div></button>' +
+      '<button class="sq add" data-a="add-food" data-meal="' + m + '" aria-label="Add to ' + m + '">' + I('plus') + '</button></div></div>';
   });
-  h += '<button class="btn outline block" data-a="recipes" style="margin-bottom:12px">Recipes from you and your friends</button><div id="x-bot"></div>';
+  h += '<button class="btn outline block" data-a="recipes" style="margin-bottom:12px">Recipes from you and your friends</button>';
+  h += '<div class="card"><div class="eyebrow" style="font-size:11px;margin-bottom:10px">Shortcuts</div><div class="row gap8 wrap"><button class="btn alt sm" data-a="copy-day">Copy yesterday</button><button class="btn alt sm" data-a="meal-save-sheet">Save a meal</button><button class="btn alt sm" data-a="grocery">Grocery list</button></div>' +
+    (ml.meals.length ? '<div class="hr"></div><div class="eyebrow" style="font-size:11px;margin-bottom:4px">My saved meals</div>' + ml.meals.map((m) => '<div class="entry" style="border:0;padding:6px 0"><div class="grow"><b>' + esc(m.name) + '</b><div class="small muted">' + m.items.length + ' item' + (m.items.length === 1 ? '' : 's') + ' · ' + m.calories + ' cal</div></div><button class="btn sm" data-a="meal-go" data-id="' + m.id + '" data-name="' + esc(m.name) + '">Add</button><button class="sq" style="width:36px;height:36px" data-a="meal-del" data-id="' + m.id + '" aria-label="Delete saved meal">×</button></div>').join('') : '') + '</div>';
   setApp(h);
 }
 function defaultMeal() { const h = new Date().getHours(); return h < 10 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snacks'; }
 
 let addCtx = { meal: 'breakfast', scope: 'all', q: '' };
-async function pageAddFood(meal) {
-  if (meal) addCtx = { meal, scope: 'all', q: '' };
-  setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:22px">Add food</h1><p class="sub">To ' + esc(addCtx.meal) + ' · ' + new Date(S.foodDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long' }) + '</p></div></div>' +
+async function pageAddFood(meal, opts) {
+  if (meal) addCtx = Object.assign({ meal, scope: 'all', q: '', mode: null, ret: null }, opts || {});
+  setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:22px">Add food</h1><p class="sub">' + (addCtx.mode === 'recipe' ? 'To your recipe' : 'To ' + esc(addCtx.meal) + ' · ' + new Date(S.foodDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long' })) + '</p></div></div>' +
     '<div class="row gap8" style="margin-bottom:12px"><input id="fq" placeholder="Search foods, like banana or chicken" autocomplete="off" value="' + esc(addCtx.q) + '"><button class="sq cyan" data-a="barcode-toggle" aria-label="Barcode" style="width:56px;height:48px">' + I('barcode') + '</button></div>' +
     '<div class="seg" style="margin-bottom:12px">' + [['all', 'All'], ['recent', 'Recent'], ['mine', 'My foods']].map((s) => '<button data-a="fscope" data-s="' + s[0] + '" class="' + (addCtx.scope === s[0] ? 'on' : '') + '">' + s[1] + '</button>').join('') + '</div>' +
     '<div id="fres"></div>' +
@@ -725,20 +749,31 @@ async function runFoodSearch() {
   box.innerHTML = r.foods.length ? r.foods.map(foodRow).join('') : '<p class="muted small" style="margin:6px 0 14px">Nothing found. Try another word, or create your own food below.</p>';
 }
 const SRC = { usda: ['USDA', 'cyan'], off: ['Packaged', 'amber'], custom: ['Mine', 'lime'] };
-const foodRow = (f) => { const b = SRC[f.source]; return '<div class="res" data-a="pick-food" data-id="' + f.id + '" data-name="' + esc(f.name) + '" data-serving="' + esc(f.serving) + '" data-cal="' + f.calories + '" data-own="' + (f.owner_id && S.me && f.owner_id === S.me.id ? 1 : '') + '" style="cursor:pointer"><div class="grow"><div class="nm">' + esc(f.name) + '</div><div class="meta">' + esc(f.serving) + ' · <b>' + r0(f.calories) + ' cal</b> · ' + r0(f.protein) + 'g protein</div>' + (b || f.brand ? '<div style="margin-top:6px">' + (b ? '<span class="badge ' + b[1] + '">' + b[0] + '</span> ' : '') + (f.brand && f.brand !== 'USDA' ? '<span class="small muted">' + esc(f.brand) + '</span>' : '') + '</div>' : '') + '</div><div class="sq lime" style="width:48px;height:48px;border-radius:14px">' + I('plus') + '</div></div>'; };
+const FOODS = {};
+const foodRow = (f) => { FOODS[f.id] = f; const b = SRC[f.source]; return '<div class="res" data-a="pick-food" data-id="' + f.id + '" data-name="' + esc(f.name) + '" data-serving="' + esc(f.serving) + '" data-cal="' + f.calories + '" data-own="' + (f.owner_id && S.me && f.owner_id === S.me.id ? 1 : '') + '" style="cursor:pointer"><div class="grow"><div class="nm">' + esc(f.name) + '</div><div class="meta">' + esc(f.serving) + ' · <b>' + r0(f.calories) + ' cal</b> · ' + r0(f.protein) + 'g protein</div>' + (b || f.brand ? '<div style="margin-top:6px">' + (b ? '<span class="badge ' + b[1] + '">' + b[0] + '</span> ' : '') + (f.brand && f.brand !== 'USDA' ? '<span class="small muted">' + esc(f.brand) + '</span>' : '') + '</div>' : '') + '</div><div class="sq lime" style="width:48px;height:48px;border-radius:14px">' + I('plus') + '</div></div>'; };
 function pickFood(el) {
   const d = el.dataset;
-  sheet('<h2 class="title" style="font-size:22px">' + esc(d.name) + '</h2><p class="sub" style="margin-bottom:14px">' + esc(d.serving) + ' = ' + r0(d.cal) + ' cal</p>' +
-    '<div class="field"><label>How many servings?</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div>' +
-    '<button class="btn block" data-a="confirm-food" data-id="' + d.id + '">Add to ' + esc(addCtx.meal) + '</button>' +
+  const f = FOODS[d.id] || {};
+  const facts = () => { const k = parseFloat(val('srv')) || 0; return '<div class="facts">' + NUT.map((n) => '<div><span>' + n[1] + '</span><b>' + nfmt((f[n[0]] || 0) * k) + (n[3] === 'cal' ? '' : ' ' + n[3]) + '</b></div>').join('') + '</div>'; };
+  sheet('<h2 class="title" style="font-size:22px">' + esc(d.name) + '</h2><p class="sub" style="margin-bottom:14px">1 serving = ' + esc(d.serving) + (f.brand && f.brand !== 'USDA' ? ' · ' + esc(f.brand) : '') + '</p>' +
+    '<div class="field"><label>How many servings?</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div><div id="srv-facts"></div>' +
+    '<button class="btn block" data-a="confirm-food" data-id="' + d.id + '">' + (addCtx.mode === 'recipe' ? 'Add to recipe' : 'Add to ' + esc(addCtx.meal)) + '</button>' +
     (d.own ? '<button class="btn danger block" style="margin-top:10px" data-a="food-del" data-id="' + d.id + '">Delete this food</button>' : ''));
+  const upd = () => { const b = $('#srv-facts'); if (b) b.innerHTML = facts(); };
+  upd(); const si = $('#srv'); if (si) si.addEventListener('input', upd);
+}
+function afterFoodAdded() {
+  if (addCtx.ret) { const r = addCtx.ret; S.pageFn = r; return r(); }
+  closePage(); go('food');
 }
 function customFoodSheet() {
   sheet('<h2 class="title" style="font-size:22px">Create your own food</h2><p class="sub" style="margin-bottom:14px">Copy these numbers from the nutrition label.</p>' +
     '<div class="field"><label>Name</label><input id="cf-name"></div><div class="field"><label>Serving size (like "1 cup")</label><input id="cf-serv" value="1 serving"></div>' +
     '<div class="two"><div class="field"><label>Calories</label><input id="cf-cal" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Protein (g)</label><input id="cf-pro" class="inputmono" type="number" inputmode="decimal"></div></div>' +
     '<div class="two"><div class="field"><label>Carbs (g)</label><input id="cf-carb" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Fat (g)</label><input id="cf-fat" class="inputmono" type="number" inputmode="decimal"></div></div>' +
-    '<button class="btn block" data-a="save-custom">Save and add</button>');
+    '<div class="two"><div class="field"><label>Fiber (g)</label><input id="cf-fib" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Sugar (g)</label><input id="cf-sug" class="inputmono" type="number" inputmode="decimal"></div></div>' +
+    '<div class="field"><label>Sodium (mg)</label><input id="cf-sod" class="inputmono" type="number" inputmode="decimal"></div>' +
+    '<button class="btn block" data-a="save-custom">' + (addCtx.mode === 'recipe' ? 'Save and add to recipe' : 'Save and add') + '</button>');
 }
 
 // recipes
@@ -936,7 +971,10 @@ const actions = {
     if (S.session) return go('today');
     try { const r = await POST('/api/programs/build', { level: S.tr.level, minutes: S.tr.minutes }); setPlan(r.plan); const rt = await GET('/api/routine'); S.routine = rt.routine; S.plans = rt.plans; actions['start-workout'](); } catch (e) { fail(e); }
   },
-  async 'water-quick'() { try { await POST('/api/water', { date: todayStr(), add_oz: 8 }); go('today'); } catch (e) { fail(e); } },
+  async 'water-quick'(el) {
+    if (el) el.classList.add('pop');
+    try { const w = await POST('/api/water', { date: todayStr(), add_oz: 8 }); toast('💧 Added 8 oz of water · ' + r0(w.oz) + ' of ' + w.goal_oz + ' oz today'); refreshView(); } catch (e) { fail(e); }
+  },
   'close-page'() { closePage(); go(S.tab); },
   'start-workout'() {
     const list = S.routine.filter((r) => r.plan === S.plan); if (!list.length) return;
@@ -1027,14 +1065,17 @@ const actions = {
     } catch (e) { fail(e); }
   },
   recipes() { openPage(pageRecipes, 'food'); },
-  'food-day'(el) { S.foodDate = shiftDate(S.foodDate, +el.dataset.d); go('food'); },
-  'open-meal'(el) { S.openMeal = S.openMeal === el.dataset.m ? null : el.dataset.m; go('food'); },
-  'add-food'(el) { openPage(() => pageAddFood(el.dataset.meal), 'food'); },
+  'food-day'(el) { S.foodDate = shiftDate(S.foodDate, +el.dataset.d); refreshView(); },
+  'add-food'(el) { const ret = S.pageFn || null, m = el.dataset.meal; openPage(() => pageAddFood(m, { ret }), 'food'); },
   fscope(el) { addCtx.scope = el.dataset.s; document.querySelectorAll('[data-a=fscope]').forEach((b) => b.classList.toggle('on', b === el)); runFoodSearch(); },
   'barcode-toggle'() { const c = $('#barcard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = $('#fbar'); if (i) i.focus(); } },
   'pick-food'(el) { pickFood(el); },
-  async 'confirm-food'(el) { const s = parseFloat(val('srv')); if (!s) return toast('Type how many servings.'); await POST('/api/diary', { food_id: +el.dataset.id, meal: addCtx.meal, servings: s, date: S.foodDate }); closeSheet(); closePage(); toast('Added to ' + addCtx.meal + '.'); S.openMeal = addCtx.meal; go('food'); },
-  async 'del-entry'(el) { await DEL('/api/diary/' + el.dataset.id); go('food'); },
+  async 'confirm-food'(el) {
+    const s = parseFloat(val('srv')); if (!s) return toast('Type how many servings.');
+    if (addCtx.mode === 'recipe') { closeSheet(); return ext('recipeAddItem', FOODS[el.dataset.id], s); }
+    try { await POST('/api/diary', { food_id: +el.dataset.id, meal: addCtx.meal, servings: s, date: S.foodDate }); } catch (e) { return fail(e); }
+    closeSheet(); toast('Added to ' + addCtx.meal + '.'); afterFoodAdded();
+  },
   async barcode() { const c = val('fbar').replace(/\s/g, ''); try { const r = await GET('/api/foods/barcode/' + c); $('#fres').innerHTML = foodRow(r.food); $('#fres').scrollIntoView({ behavior: 'smooth' }); } catch (e) { fail(e); } },
   'custom-food'() { customFoodSheet(); },
   'close-sheet'() { closeSheet(); },
@@ -1043,8 +1084,10 @@ const actions = {
   async 'hist-del'(el) { if (confirm('Delete this workout from your history?')) { await DEL('/api/session/' + el.dataset.id); toast('Workout deleted.'); go('history'); } },
   async 'save-custom'() {
     try {
-      const r = await POST('/api/foods', { name: val('cf-name'), serving: val('cf-serv'), calories: val('cf-cal'), protein: val('cf-pro'), carbs: val('cf-carb'), fat: val('cf-fat') });
-      await POST('/api/diary', { food_id: r.food.id, meal: addCtx.meal, servings: 1, date: S.foodDate }); closeSheet(); closePage(); toast('Added.'); S.openMeal = addCtx.meal; go('food');
+      const r = await POST('/api/foods', { name: val('cf-name'), serving: val('cf-serv'), calories: val('cf-cal'), protein: val('cf-pro'), carbs: val('cf-carb'), fat: val('cf-fat'), fiber: val('cf-fib'), sugar: val('cf-sug'), sodium: val('cf-sod') });
+      FOODS[r.food.id] = r.food;
+      if (addCtx.mode === 'recipe') { closeSheet(); return ext('recipeAddItem', r.food, 1); }
+      await POST('/api/diary', { food_id: r.food.id, meal: addCtx.meal, servings: 1, date: S.foodDate }); closeSheet(); toast('Added to ' + addCtx.meal + '.'); afterFoodAdded();
     } catch (e) { fail(e); }
   },
   rfilter(el) { S.recipeFilter = el.dataset.f; pageRecipes(); },
@@ -1162,7 +1205,7 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
-window.GP = { slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
+window.GP = { refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
 (function () {
