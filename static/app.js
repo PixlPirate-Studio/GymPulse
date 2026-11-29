@@ -179,7 +179,7 @@ async function boot() {
 }
 function renderAuth(setup) {
   $('#nav').hidden = true;
-  $('#app').innerHTML = '<div class="center login"><div class="logo">' + I('clock') + '</div><h1 class="title" style="font-size:28px">GymPulse</h1>' +
+  $('#app').innerHTML = '<div class="center login"><img class="logo" src="/static/icons/icon.svg?v=2" alt="GymPulse"><h1 class="title" style="font-size:28px">GymPulse</h1>' +
     '<p class="sub" style="font-size:14px;margin-top:6px">' + (setup ? 'Welcome! Create the first account. It will be the admin.' : 'Sign in to start your workout') + '</p>' +
     '<div class="card"><div class="field"><label>Username</label><input id="u" autocapitalize="none" autocomplete="username" autocorrect="off"></div>' +
     '<div class="field"><label>Password' + (setup ? ' (8+ characters)' : '') + '</label><input id="p" type="password" autocomplete="' + (setup ? 'new-password' : 'current-password') + '"></div>' +
