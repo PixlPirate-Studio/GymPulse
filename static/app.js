@@ -721,7 +721,7 @@ async function viewFood() {
       '<button class="sq add" data-a="add-food" data-meal="' + m + '" aria-label="Add to ' + m + '">' + I('plus') + '</button></div></div>';
   });
   h += '<button class="btn outline block" data-a="recipes" style="margin-bottom:12px">Recipes from you and your friends</button>';
-  h += '<div class="card"><div class="eyebrow" style="font-size:11px;margin-bottom:10px">Shortcuts</div><div class="row gap8 wrap"><button class="btn alt sm" data-a="copy-day">Copy yesterday</button><button class="btn alt sm" data-a="meal-save-sheet">Save a meal</button><button class="btn alt sm" data-a="grocery">Grocery list</button></div>' +
+  h += '<div class="card"><div class="eyebrow" style="font-size:11px;margin-bottom:10px">Shortcuts</div><div class="sc3"><button class="btn alt sm" data-a="copy-day">Copy yesterday</button><button class="btn alt sm" data-a="meal-save-sheet">Save Meal</button><button class="btn alt sm" data-a="grocery">Grocery list</button></div>' +
     (ml.meals.length ? '<div class="hr"></div><div class="eyebrow" style="font-size:11px;margin-bottom:4px">My saved meals</div>' + ml.meals.map((m) => '<div class="entry" style="border:0;padding:6px 0"><div class="grow"><b>' + esc(m.name) + '</b><div class="small muted">' + m.items.length + ' item' + (m.items.length === 1 ? '' : 's') + ' · ' + m.calories + ' cal</div></div><button class="btn sm" data-a="meal-go" data-id="' + m.id + '" data-name="' + esc(m.name) + '">Add</button><button class="sq" style="width:36px;height:36px" data-a="meal-del" data-id="' + m.id + '" aria-label="Delete saved meal">×</button></div>').join('') : '') + '</div>';
   setApp(h);
 }

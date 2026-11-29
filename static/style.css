@@ -747,3 +747,7 @@ nav{padding:6px 8px max(8px, calc(env(safe-area-inset-bottom) - 14px))}
 nav button{min-height:54px;padding-top:2px}
 #app,#page .in{padding-bottom:calc(88px + env(safe-area-inset-bottom))}
 .toast{bottom:calc(84px + env(safe-area-inset-bottom))}
+
+/* Food shortcuts: three equal buttons on one line */
+.sc3{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px}
+.sc3 .btn{padding:0 8px;font-size:14px;white-space:nowrap;min-width:0}
