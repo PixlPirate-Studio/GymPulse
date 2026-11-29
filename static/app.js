@@ -177,11 +177,15 @@ async function boot() {
   if (S.doc && S.doc.dirty) syncSoon();
   go(S.tab);
 }
+// The app name in two colors: "Gym" in purple, "Pulse" in white (black in light mode).
+const brand = (name) => (!name || /^gympulse$/i.test(name.trim())) ? '<span class="brand"><span>Gym</span>Pulse</span>' : esc(name);
+const LOGO = '<img class="logo" src="/static/icons/icon.svg?v=2" alt="GymPulse">';
+const UHINT = '<div class="hint">No spaces. It can be the same as your name, like <b id="u-ex">jared</b>.</div>';
 function renderAuth(setup) {
   $('#nav').hidden = true;
-  $('#app').innerHTML = '<div class="center login"><img class="logo" src="/static/icons/icon.svg?v=2" alt="GymPulse"><h1 class="title" style="font-size:28px">GymPulse</h1>' +
+  $('#app').innerHTML = '<div class="center login">' + LOGO + '<h1 class="title" style="font-size:28px">' + brand() + '</h1>' +
     '<p class="sub" style="font-size:14px;margin-top:6px">' + (setup ? 'Welcome! Create the first account. It will be the admin.' : 'Sign in to start your workout') + '</p>' +
-    '<div class="card"><div class="field"><label>Username</label><input id="u" autocapitalize="none" autocomplete="username" autocorrect="off"></div>' +
+    '<div class="card"><div class="field"><label>Username</label><input id="u" autocapitalize="none" autocomplete="username" autocorrect="off" spellcheck="false">' + (setup ? UHINT : '') + '</div>' +
     '<div class="field"><label>Password' + (setup ? ' (8+ characters)' : '') + '</label><input id="p" type="password" autocomplete="' + (setup ? 'new-password' : 'current-password') + '"></div>' +
     (setup ? '' : '<div class="row between" style="margin-bottom:14px"><label class="check"><input type="checkbox" id="keep" checked> Keep me signed in</label><a href="#" data-a="forgot" style="font-weight:700;font-size:14px;text-decoration:none">Forgot password?</a></div>') +
     '<div class="err" id="e"></div><button class="btn block" data-a="' + (setup ? 'setup' : 'login') + '">' + (setup ? 'Create admin account' : 'Sign in') + '</button></div>' +
@@ -427,7 +431,7 @@ async function viewToday() {
     const dateEb = now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
     h += pageHead(esc(dateEb), greet + ',<br>' + esc(first), bell() + themeBtn() + '<button class="me-av" data-a="tab" data-t="me" aria-label="Me">' + esc((first[0] || '?').toUpperCase()) + '</button>');
     if (S.doc && S.doc.ended_at) h += '<div class="card hi tight small">Your last workout is saved on this phone and will upload as soon as you are online.</div>';
-    if (isIOS() && !isStandalone()) h += '<div class="card hi tight"><b>Install GymPulse on your iPhone</b><div class="small muted" style="margin-top:4px">Tap the Share button in Safari, then "Add to Home Screen". It opens full screen and can buzz you when a rest is over.</div></div>';
+    if (isIOS() && !isStandalone()) h += '<div class="card hi tight"><b>Install ' + brand() + ' on your iPhone</b><div class="small muted" style="margin-top:4px">Tap the Share button in Safari, then "Add to Home Screen". It opens full screen and can buzz you when a rest is over.</div></div>';
     // week strip
     const names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     h += '<div class="strip">' + p.week.days.map((d, i) => '<b class="' + (d.date === todayStr() ? 'today' : '') + (d.worked ? ' worked' : '') + '">' + names[i] + '<i>' + (+d.date.slice(8)) + '</i></b>').join('') + '</div>';
@@ -877,7 +881,7 @@ async function pageSettings() {
     (S.me.role === 'admin' ? '<div class="card warn tight" data-a="admin" style="cursor:pointer"><div class="row between"><div><b>Manage users</b><div class="small muted" style="font-size:12px">Admin only · add users, reset passwords, backups</div></div><span class="amber">' + I('next') + '</span></div></div>' : '') +
     '<div class="card tight" data-a="reset-sheet" style="cursor:pointer"><div class="row between"><div><b>Start fresh</b><div class="small muted" style="font-size:12px">Clear test workouts, badges, food or weigh-ins</div></div><span class="muted">' + I('next') + '</span></div></div>' +
     '<div class="row gap8"><button class="btn alt" style="flex:1" data-a="pw-sheet">Change password</button><button class="btn alt" style="flex:1;color:var(--rose)" data-a="logout">Sign out</button></div>' +
-    '<p class="small muted" style="text-align:center;margin-top:16px;font-size:12px">GymPulse is for general fitness and is not medical advice. Check with your doctor before starting a new exercise or eating plan.</p>');
+    '<p class="small muted" style="text-align:center;margin-top:16px;font-size:12px">' + brand() + ' is for general fitness and is not medical advice. Check with your doctor before starting a new exercise or eating plan.</p>');
   ext('afterPage', 'settings');
 }
 function pageGuide() {
@@ -1205,7 +1209,7 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
-window.GP = { refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
+window.GP = { brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
 (function () {

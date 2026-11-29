@@ -257,11 +257,14 @@ X.invite = async function (token) {
   let info;
   try { const res = await fetch('/api/invite/' + encodeURIComponent(token)); info = await res.json(); } catch (e) { info = { valid: false }; }
   if (!info.valid) {
-    app.innerHTML = '<div class="center login"><div class="logo">' + I('clock') + '</div><h1 class="title" style="font-size:26px">Invite not valid</h1><p class="sub" style="margin:8px 0 16px">This link was already used, cancelled, or has expired. Ask for a new one.</p><button class="btn" data-a="inv-home">Go to sign in</button></div>';
+    app.innerHTML = '<div class="center login">' + G.LOGO + '<h1 class="title" style="font-size:26px">Invite not valid</h1><p class="sub" style="margin:8px 0 16px">This link was already used, cancelled, or has expired. Ask for a new one.</p><button class="btn" data-a="inv-home">Go to sign in</button></div>';
     return;
   }
-  app.innerHTML = '<div class="center login"><div class="logo">' + I('clock') + '</div><h1 class="title" style="font-size:26px">Join ' + esc(info.server) + '</h1><p class="sub" style="font-size:14px;margin:6px 0 14px">' + (info.invited_by ? esc(info.invited_by) + ' invited you. ' : '') + 'Pick how you will sign in.</p>' +
-    '<div class="card"><div class="field"><label>Your name (friends see this)</label><input id="iv-name" maxlength="30" autocomplete="name"></div><div class="field"><label>Username (for signing in)</label><input id="iv-user" autocapitalize="none" autocomplete="username" autocorrect="off"></div><div class="field"><label>Password (8+ characters)</label><input id="iv-pw" type="password" autocomplete="new-password"></div><div class="err" id="e"></div><button class="btn block" data-a="inv-accept" data-t="' + esc(token) + '">Create my account</button></div></div>';
+  app.innerHTML = '<div class="center login">' + G.LOGO + '<h1 class="title" style="font-size:26px">Join ' + G.brand(info.server) + '</h1><p class="sub" style="font-size:14px;margin:6px 0 14px">' + (info.invited_by ? esc(info.invited_by) + ' invited you. ' : '') + 'Pick how you will sign in.</p>' +
+    '<div class="card"><div class="field"><label>Your name (friends see this)</label><input id="iv-name" maxlength="30" autocomplete="name"></div><div class="field"><label>Username (for signing in)</label><input id="iv-user" autocapitalize="none" autocomplete="username" autocorrect="off" spellcheck="false">' + G.UHINT + '</div><div class="field"><label>Password (8+ characters)</label><input id="iv-pw" type="password" autocomplete="new-password"></div><div class="err" id="e"></div><button class="btn block" data-a="inv-accept" data-t="' + esc(token) + '">Create my account</button></div></div>';
+  // Show their own name as the example, written the way a username can be.
+  const nm = $('#iv-name'), ex = $('#u-ex');
+  if (nm && ex) nm.addEventListener('input', () => { const u = nm.value.toLowerCase().replace(/\s+/g, '').replace(/[^a-z0-9_.-]/g, '').slice(0, 24); ex.textContent = u.length >= 3 ? u : 'jared'; });
 };
 actions['inv-home'] = () => { history.replaceState(null, '', '/'); location.reload(); };
 actions['inv-accept'] = async (el) => {

@@ -417,7 +417,7 @@ def create_app():
 
     def make_user(username, password, role):
         if not USERNAME_RE.match(username or ""):
-            return None, "Usernames are 3-24 letters, numbers, dots, dashes or underscores."
+            return None, "Usernames can't have spaces. Use 3 to 24 letters or numbers (dots, dashes and underscores are OK too)."
         if len(password or "") < 8:
             return None, "Passwords need at least 8 characters."
         if one("SELECT id FROM users WHERE username=?", (username,)):
