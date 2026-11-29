@@ -451,9 +451,29 @@ def create_app():
     # =====================================================================
     static_dir = os.path.join(BASE_DIR, "static")
 
+    def build_tag():
+        """A short fingerprint of the app files. It changes with every update, so phones
+        and Cloudflare can never keep showing an old copy of the app."""
+        hsh = hashlib.sha1()
+        for nm in ("app.js", "features.js", "more.js", "anim.js", "style.css"):
+            try:
+                with open(os.path.join(static_dir, nm), "rb") as fh:
+                    hsh.update(fh.read())
+            except OSError:
+                pass
+        return hsh.hexdigest()[:10]
+
+    page_cache = {}
+
     @app.get("/")
     def index():
-        resp = send_from_directory(static_dir, "index.html")
+        if "html" not in page_cache or app.debug:
+            tag = build_tag()
+            with open(os.path.join(static_dir, "index.html"), encoding="utf-8") as fh:
+                html = fh.read()
+            html = re.sub(r'(/static/(?:app|features|more|anim)\.js|/static/style\.css)"', r'\1?v=' + tag + '"', html)
+            page_cache["html"] = html
+        resp = app.response_class(page_cache["html"], mimetype="text/html")
         resp.headers["Cache-Control"] = "no-cache"
         return resp
 
