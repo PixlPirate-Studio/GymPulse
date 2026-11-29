@@ -1196,7 +1196,18 @@ const actions = {
     sheet('<h2 class="title" style="font-size:20px">' + esc(d.name) + '</h2><div class="spacer"></div><div class="col gap8">' +
       '<button class="btn alt block" data-a="adm-role" data-id="' + d.id + '" data-role="' + (d.role === 'admin' ? 'user' : 'admin') + '">' + (d.role === 'admin' ? 'Make standard user' : 'Make admin') + '</button>' +
       '<button class="btn alt block" data-a="adm-pw" data-id="' + d.id + '">Reset password</button>' +
-      '<button class="btn danger block" data-a="adm-off" data-id="' + d.id + '" data-off="' + (d.off === '1' ? 0 : 1) + '">' + (d.off === '1' ? 'Turn account on' : 'Turn account off') + '</button></div>');
+      '<button class="btn alt block" data-a="adm-off" data-id="' + d.id + '" data-off="' + (d.off === '1' ? 0 : 1) + '">' + (d.off === '1' ? 'Turn account back on' : 'Turn account off (keeps their data)') + '</button>' +
+      (+d.id === S.me.id ? '' : '<button class="btn danger block" data-a="adm-del" data-id="' + d.id + '" data-name="' + esc(d.name) + '" style="color:var(--rose)">Delete user</button>') + '</div>');
+  },
+  'adm-del'(el) {
+    const n = el.dataset.name;
+    sheet('<h2 class="title" style="font-size:20px">Delete ' + esc(n) + '?</h2><p class="sub" style="margin:8px 0 16px;line-height:1.5">This removes their account and everything in it: workouts, food, weigh-ins, photos and recipes. It can\'t be undone.<br><br>To keep their data, turn the account off instead.</p>' +
+      '<div class="field"><label>Type DELETE to confirm</label><input id="del-ok" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>' +
+      '<button class="btn danger block" data-a="adm-del-go" data-id="' + el.dataset.id + '" style="color:var(--rose)">Delete ' + esc(n) + ' for good</button>');
+  },
+  async 'adm-del-go'(el) {
+    if (val('del-ok').trim().toUpperCase() !== 'DELETE') return toast('Type DELETE to confirm.');
+    try { await DEL('/api/admin/users/' + el.dataset.id); closeSheet(); toast('User deleted.'); pageAdmin(); } catch (e) { fail(e); }
   },
   async 'adm-role'(el) { try { await PUT('/api/admin/users/' + el.dataset.id, { role: el.dataset.role }); closeSheet(); pageAdmin(); } catch (e) { fail(e); } },
   async 'adm-off'(el) { try { await PUT('/api/admin/users/' + el.dataset.id, { disabled: el.dataset.off === '1' }); closeSheet(); pageAdmin(); } catch (e) { fail(e); } },

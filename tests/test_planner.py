@@ -77,3 +77,26 @@ def test_export(app):
     assert {"workouts.csv", "food.csv", "weight.csv", "measurements.csv", "water.csv"} <= set(z.namelist())
     assert "Leg Press" in z.read("workouts.csv").decode("utf-8-sig") and "Pizza" in z.read("food.csv").decode("utf-8-sig")
     assert client(app).get("/api/export").status_code == 401
+
+
+def test_admin_deletes_user(app):
+    from test_nutrition_recipes import jpeg
+    c = client(app); setup_admin(c)
+    c.post("/api/admin/users", json={"username": "pat", "password": "password1"}, headers=H)
+    pat = client(app)
+    pat.post("/api/login", json={"username": "pat", "password": "password1"}, headers=H)
+    pat.post("/api/diary/quick", json={"calories": 300}, headers=H)
+    pat.post("/api/photos", data={"photo": (jpeg(), "p.jpg")}, headers=H, content_type="multipart/form-data")
+    pid = [u for u in c.get("/api/admin/users").get_json()["users"] if u["username"] == "pat"][0]["id"]
+    me = c.get("/api/me").get_json()["user"]["id"]
+    assert c.delete("/api/admin/users/%d" % me, headers=H).status_code == 400          # not yourself
+    assert pat.delete("/api/admin/users/%d" % me, headers=H).status_code == 403        # admins only
+    folder = os.path.join(app.h.data_dir, "photos", str(pid))
+    assert os.path.isdir(folder)
+    users = c.delete("/api/admin/users/%d" % pid, headers=H).get_json()["users"]
+    assert all(u["username"] != "pat" for u in users)
+    assert not os.path.exists(folder)
+    with app.app_context():
+        assert app.h.one("SELECT COUNT(*) AS n FROM diary WHERE user_id=?", (pid,))["n"] == 0
+    assert pat.get("/api/me").get_json().get("user") is None   # their sign-in stops working
+    assert pat.get("/api/diary").status_code == 401

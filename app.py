@@ -1724,6 +1724,31 @@ def create_app():
         db().commit()
         return api_admin_users()
 
+    @app.delete("/api/admin/users/<int:uid>")
+    @login_required(admin=True)
+    def api_admin_delete(uid):
+        """Delete an account and everything in it: workouts, food, weigh-ins, photos, recipes."""
+        u = one("SELECT * FROM users WHERE id=?", (uid,))
+        if not u:
+            return err("Not found.", 404)
+        if uid == g.user["id"]:
+            return err("You can't delete your own account.")
+        if u["role"] == "admin" and not u["disabled"] and \
+                one("SELECT COUNT(*) AS c FROM users WHERE role='admin' AND disabled=0")["c"] <= 1:
+            return err("There must always be at least one active admin.")
+        rids = [r["id"] for r in rows("SELECT id FROM recipes WHERE owner_id=?", (uid,))]
+        db().execute("UPDATE invites SET used_by=NULL WHERE used_by=?", (uid,))
+        db().execute("UPDATE challenges SET winner_id=NULL WHERE winner_id=?", (uid,))
+        db().execute("DELETE FROM users WHERE id=?", (uid,))   # everything else of theirs goes with it
+        db().commit()
+        # their photo files on disk
+        shutil.rmtree(os.path.join(data_dir, "photos", str(uid)), ignore_errors=True)
+        for rid in rids:
+            pth = os.path.join(data_dir, "recipe_photos", "%d.jpg" % rid)
+            if os.path.exists(pth):
+                os.unlink(pth)
+        return api_admin_users()
+
     def make_backup(dest):
         src = connect()
         out = sqlite3.connect(dest)
