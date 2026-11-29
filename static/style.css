@@ -758,3 +758,10 @@ nav button{min-height:54px;padding-top:2px}
 :root[data-theme=light] .brand span{color:var(--P1)}
 .hint{font-size:13px;color:var(--muted);margin-top:7px;line-height:1.4;text-align:left}
 .hint b{color:var(--text);font-weight:600}
+
+.invrow{background:none;border:0;padding:0;text-align:left;color:var(--text);font-family:var(--font);cursor:pointer}
+.invrow b{display:block;font-size:15px}
+
+/* buttons sitting on a purple card: yellow so they stand out */
+.card.hi .btn:not(.alt){background:var(--Y);color:#000}
+.card.hi .btn.alt{background:rgba(255,255,255,.16);color:#fff}

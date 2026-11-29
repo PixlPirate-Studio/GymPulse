@@ -121,11 +121,17 @@ def test_invites(app):
                      headers=H).status_code == 404
     # inviter and invitee are friends already
     assert any(f["username"] == "Mom" for f in c.get("/api/friends").get_json()["friends"])
-    # revoke
+    # the used invite shows who joined, and no longer has a link
+    used = [i for i in c.get("/api/admin/invites").get_json()["invites"] if i["state"] == "used"][0]
+    assert used["joined"] == "Mom" and used["path"] is None
+    # a waiting invite can show its link again
     inv2 = c.post("/api/admin/invites", json={}, headers=H).get_json()
-    iid = [i["id"] for i in c.get("/api/admin/invites").get_json()["invites"] if i["state"] == "ok"][0]
-    c.delete("/api/admin/invites/%d" % iid, headers=H)
+    waiting = [i for i in c.get("/api/admin/invites").get_json()["invites"] if i["state"] == "ok"][0]
+    assert waiting["path"] == inv2["path"]
+    # cancelling removes it completely
+    c.delete("/api/admin/invites/%d" % waiting["id"], headers=H)
     assert client(app).get("/api/invite/" + inv2["token"]).status_code == 404
+    assert all(i["id"] != waiting["id"] for i in c.get("/api/admin/invites").get_json()["invites"])
 
 
 def test_openapi_lists_routes(app):

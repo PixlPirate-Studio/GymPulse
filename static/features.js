@@ -237,19 +237,35 @@ actions['tok-del'] = async (el) => { if (confirm('Sign that device out?')) { awa
 // ---------------------------------------------------------------- admin: invite links
 async function adminExtras() {
   const inv = (await GET('/api/admin/invites')).invites;
-  const state = { ok: ['Waiting', 'cyan'], used: ['Used', 'lime'], expired: ['Expired', 'amber'], revoked: ['Cancelled', 'rose'] };
+  INV = {}; inv.forEach((i) => { INV[i.id] = i; });
+  const day = (t) => new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   slot('x-set', card(eyebrow('Invite link (easier than a temp password)') + '<p class="small muted" style="margin-bottom:10px;line-height:1.5">Send someone a link. They choose their own username, name and password, and you two become friends automatically.</p><button class="btn block" data-a="inv-new">Create invite link</button><div id="inv-out"></div>' +
-    (inv.length ? '<div class="hr"></div>' + inv.slice(0, 6).map((i) => '<div class="entry" style="border:0;padding:6px 0"><div class="grow"><span class="small muted">' + (i.note ? esc(i.note) + ' · ' : '') + 'expires ' + new Date(i.expires_at * 1000).toLocaleDateString() + '</span></div><span class="badge ' + state[i.state][1] + '">' + state[i.state][0] + '</span>' + (i.state === 'ok' ? '<button class="sq" style="width:34px;height:34px;color:var(--rose)" data-a="inv-del" data-id="' + i.id + '" aria-label="Cancel invite">×</button>' : '') + '</div>').join('') : '')));
+    (inv.length ? '<div class="hr"></div>' + inv.slice(0, 8).map((i) => i.state === 'ok'
+      ? '<div class="entry" style="border:0;padding:6px 0"><button class="grow invrow" data-a="inv-show" data-id="' + i.id + '"><b>Waiting to be used</b><span class="small muted">' + (i.note ? esc(i.note) + ' · ' : '') + 'expires ' + day(i.expires_at) + ' · tap to see the link</span></button><button class="sq" style="width:38px;height:38px" data-a="inv-del" data-id="' + i.id + '" aria-label="Cancel invite">×</button></div>'
+      : '<div class="entry" style="border:0;padding:6px 0"><div class="grow"><b>' + esc(i.joined || 'Someone') + ' joined</b><div class="small muted">' + day(i.used_at) + '</div></div><span class="badge cyan">Joined</span></div>').join('') : '')));
 }
+let INV = {};
+const showInvite = (path, expires) => {
+  const url = origin + path;
+  slot('inv-out', '<div class="card hi tight" style="margin-top:12px"><div class="small muted">' + (expires ? 'Works once, until ' + new Date(expires * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Good for 7 days, works once') + ':</div><div class="mono" style="word-break:break-all;font-size:12px;margin:6px 0">' + esc(url) + '</div><div class="row gap8"><button class="btn sm" data-a="copy" data-t="' + esc(url) + '">Copy link</button>' + (navigator.share ? '<button class="btn alt sm" data-a="inv-share" data-t="' + esc(url) + '">Share</button>' : '') + '</div></div>');
+  const o = $('#inv-out'); if (o) o.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+};
 actions['inv-new'] = async () => {
   try {
     const r = await POST('/api/admin/invites', { days: 7 });
-    const url = origin + r.path;
-    slot('inv-out', '<div class="card hi tight" style="margin-top:12px"><div class="small muted">Good for 7 days, works once:</div><div class="mono" style="word-break:break-all;font-size:12px;margin:6px 0">' + esc(url) + '</div><div class="row gap8"><button class="btn sm" data-a="copy" data-t="' + esc(url) + '">Copy link</button>' + (navigator.share ? '<button class="btn alt sm" data-a="inv-share" data-t="' + esc(url) + '">Share</button>' : '') + '</div></div>');
+    await G.rerunPage();
+    for (let n = 0; n < 40 && !$('#inv-out'); n++) await new Promise((ok) => setTimeout(ok, 50));   // wait for the list to redraw
+    showInvite(r.path);
   } catch (e) { fail(e); }
 };
+actions['inv-show'] = (el) => {
+  const i = INV[el.dataset.id];
+  if (!i) return;
+  if (!i.path) return toast('This link was made before the update, so it can\'t be shown again. Cancel it and make a new one.');
+  showInvite(i.path, i.expires_at);
+};
 actions['inv-share'] = (el) => { navigator.share({ title: 'Join me on GymPulse', url: el.dataset.t }).catch(() => {}); };
-actions['inv-del'] = async (el) => { await DEL('/api/admin/invites/' + el.dataset.id); G.rerunPage(); };
+actions['inv-del'] = async (el) => { if (!confirm('Cancel this invite? The link will stop working.')) return; await DEL('/api/admin/invites/' + el.dataset.id); toast('Invite cancelled.'); G.rerunPage(); };
 
 // ---------------------------------------------------------------- invite sign-up page
 X.invite = async function (token) {

@@ -57,6 +57,9 @@ CREATE TABLE IF NOT EXISTS invites(
 );
 """
 
+# The invite link itself is kept only while it's waiting, so an admin can see and share it again.
+MIGRATIONS = (("invites", "token", "TEXT DEFAULT ''"),)
+
 API_VERSION = 1
 PAIR_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O/1/I mix-ups
 
@@ -218,11 +221,19 @@ def register(app, h):
     @app.get("/api/admin/invites")
     @login_required(admin=True)
     def api_invites_list():
+        # Cancelled and expired links are gone for good; nothing to show.
+        db().execute("DELETE FROM invites WHERE revoked=1 OR (used_at IS NULL AND expires_at < ?)", (now(),))
+        db().commit()
         out = []
-        for r in rows("SELECT * FROM invites ORDER BY id DESC LIMIT 50"):
-            out.append({"id": r["id"], "role": r["role"], "note": r["note"],
-                        "state": invite_state(r), "created_at": r["created_at"],
-                        "expires_at": r["expires_at"]})
+        for r in rows("SELECT i.*, COALESCE(NULLIF(u.display_name,''), u.username) AS joined FROM invites i "
+                      "LEFT JOIN users u ON u.id=i.used_by ORDER BY i.id DESC LIMIT 50"):
+            st = invite_state(r)
+            if st == "used" and r["used_at"] < now() - 30 * 86400:
+                continue   # joined more than a month ago: no need to keep listing it
+            out.append({"id": r["id"], "role": r["role"], "note": r["note"], "state": st,
+                        "created_at": r["created_at"], "expires_at": r["expires_at"],
+                        "used_at": r["used_at"], "joined": r["joined"],
+                        "path": "/?invite=" + r["token"] if st == "ok" and r["token"] else None})
         return jsonify({"invites": out})
 
     @app.post("/api/admin/invites")
@@ -233,15 +244,15 @@ def register(app, h):
         days = int(h.num(b.get("days"), 1, 30, 7))
         raw = secrets.token_urlsafe(18)
         db().execute(
-            "INSERT INTO invites(token_hash,created_by,role,note,created_at,expires_at) VALUES(?,?,?,?,?,?)",
-            (sha(raw), g.user["id"], role, text(b.get("note"), 60), now(), now() + days * 86400))
+            "INSERT INTO invites(token_hash,token,created_by,role,note,created_at,expires_at) VALUES(?,?,?,?,?,?,?)",
+            (sha(raw), raw, g.user["id"], role, text(b.get("note"), 60), now(), now() + days * 86400))
         db().commit()
         return jsonify({"token": raw, "path": "/?invite=" + raw, "expires_in_days": days})
 
     @app.delete("/api/admin/invites/<int:iid>")
     @login_required(admin=True)
     def api_invites_revoke(iid):
-        db().execute("UPDATE invites SET revoked=1 WHERE id=?", (iid,))
+        db().execute("DELETE FROM invites WHERE id=? AND used_at IS NULL", (iid,))
         db().commit()
         return jsonify({"ok": True})
 
@@ -269,7 +280,7 @@ def register(app, h):
         name = text(b.get("display_name"), 30)
         if name:
             db().execute("UPDATE users SET display_name=? WHERE id=?", (name, uid))
-        db().execute("UPDATE invites SET used_by=?, used_at=? WHERE id=?", (uid, now(), row["id"]))
+        db().execute("UPDATE invites SET used_by=?, used_at=?, token='' WHERE id=?", (uid, now(), row["id"]))
         # Make the inviter and the new person friends right away.
         db().execute("INSERT OR IGNORE INTO friendships(requester_id,addressee_id,status,created_at) "
                      "VALUES(?,?,'accepted',?)", (row["created_by"], uid, now()))
