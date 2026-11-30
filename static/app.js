@@ -773,6 +773,10 @@ let searchSeq = 0;
 async function runFoodSearch() {
   const seq = ++searchSeq;
   const q = val('fq').trim().toLowerCase();
+  if (addCtx.scope === 'all' && !q) {     // nothing until you type; Recent, Favorites and Mine still list foods
+    const box = $('#fres'); if (box) box.innerHTML = '<p class="muted small" style="margin:6px 0 14px">Type a food, a brand or a restaurant meal, like "banana", "chobani" or "big mac".</p>';
+    return;
+  }
   const r = addCtx.scope === 'fav' ? await GET('/api/foods/favs') : await GET('/api/foods/search?scope=' + addCtx.scope + '&q=' + encodeURIComponent(val('fq')));
   if (addCtx.scope === 'fav' && q) r.foods = r.foods.filter((f) => f.name.toLowerCase().indexOf(q) >= 0);
   await ext('loadFavs');
