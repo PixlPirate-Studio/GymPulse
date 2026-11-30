@@ -933,6 +933,7 @@ async function pageSettings() {
     '<div class="card tight"><div class="row between gap12"><div><b>Download my data</b><div class="small muted" style="font-size:12px;margin-top:2px">Workouts, food, weight, measurements and water as spreadsheets (.zip)</div></div><a class="btn alt sm" href="/api/export" download>Download</a></div></div>' +
     '<div class="card"><div class="row between"><div><b>Units</b><div class="small muted" style="font-size:12px">Pounds and feet / inches</div></div><span class="badge lime">lb</span></div></div>' +
     '<div id="x-set"></div><div class="card tight" data-a="routine" style="cursor:pointer"><div class="row between"><div><b>My workouts</b><div class="small muted" style="font-size:12px">Create workouts, add custom exercises and timers</div></div><span class="muted">' + I('next') + '</span></div></div>' +
+    (S.me.role === 'admin' ? '<div class="card tight" data-a="food-sources" style="cursor:pointer"><div class="row between"><div><b>Food search sources</b><div class="small muted" style="font-size:12px">Admin only · USDA and fatsecret keys for everyone\'s food search</div></div><span class="muted">' + I('next') + '</span></div></div>' : '') +
     (S.me.role === 'admin' ? '<div class="card warn tight" data-a="admin" style="cursor:pointer"><div class="row between"><div><b>Manage users</b><div class="small muted" style="font-size:12px">Admin only · add users, reset passwords, backups</div></div><span class="amber">' + I('next') + '</span></div></div>' : '') +
     '<div class="card tight" data-a="reset-sheet" style="cursor:pointer"><div class="row between"><div><b>Start fresh</b><div class="small muted" style="font-size:12px">Clear test workouts, badges, food or weigh-ins</div></div><span class="muted">' + I('next') + '</span></div></div>' +
     '<div class="row gap8"><button class="btn alt" style="flex:1" data-a="pw-sheet">Change password</button><button class="btn alt" style="flex:1;color:var(--rose)" data-a="logout">Sign out</button></div>' +
@@ -969,8 +970,11 @@ async function pageAdmin() {
     '<div class="card"><div class="eyebrow" style="font-size:10px;margin-bottom:12px">Add a user</div><div class="two"><div class="field"><label>Username</label><input id="nu-name" autocapitalize="none" placeholder="e.g. taylor"></div><div class="field"><label>Temp password</label><input id="nu-pw" placeholder="they change it"></div></div>' +
     '<div class="row gap8"><div class="seg" style="flex:1" id="nu-role"><button class="on" data-a="nu-role" data-r="user">Standard</button><button data-a="nu-role" data-r="admin">Admin</button></div><button class="btn" style="flex:1" data-a="adm-add">Create user</button></div></div>' +
     '<div class="card good"><p style="font-size:13px;line-height:1.6"><b class="lime">Standard</b> users see only their own workouts, stats and food.<br><b class="amber">Admins</b> can also add, disable and reset users, and download backups. Admins can\'t read other people\'s weight or food.</p></div>' +
-    '<div id="x-set"></div><div id="food-src"></div><div class="card tight"><div class="row between"><div><b>Database backup</b><div class="small muted" style="font-size:12px">Nightly copies are kept in your appdata folder</div></div><a class="btn outline sm" href="/api/admin/backup" style="text-decoration:none">Download</a></div></div>');
+    '<div id="x-set"></div><div class="card tight"><div class="row between"><div><b>Database backup</b><div class="small muted" style="font-size:12px">Nightly copies are kept in your appdata folder</div></div><a class="btn outline sm" href="/api/admin/backup" style="text-decoration:none">Download</a></div></div>');
   ext('afterPage', 'admin');
+}
+function pageFoodSources() {
+  setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:24px">Food search</h1><p class="sub">Where food search looks things up</p></div></div><div id="food-src"></div>');
   foodSourcesCard();
 }
 async function foodSourcesCard() {
@@ -1126,6 +1130,7 @@ const actions = {
     } catch (e) { fail(e); }
   },
   settings() { openPage(pageSettings, 'body'); },
+  'food-sources'() { openPage(pageFoodSources, 'body'); },
   guide() { openPage(async () => pageGuide(), 'today'); },
   routine() { openPage(pageRoutine); },
   admin() { openPage(pageAdmin); },
