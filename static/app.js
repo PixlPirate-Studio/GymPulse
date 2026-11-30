@@ -819,7 +819,7 @@ function afterFoodAdded() {
   closePage(); go('food');
 }
 function customFoodSheet() {
-  sheet('<h2 class="title" style="font-size:22px">Create your own food</h2><p class="sub" style="margin-bottom:14px">Copy these numbers from the nutrition label.</p>' +
+  sheet('<h2 class="title" style="font-size:22px">Create your own food</h2><p class="sub" style="margin-bottom:14px">Copy these numbers from the nutrition label.</p>' + ext('labelBtn') +
     '<div class="field"><label>Name</label><input id="cf-name"></div><div class="field"><label>Serving size (like "1 cup")</label><input id="cf-serv" value="1 serving"></div>' +
     '<div class="two"><div class="field"><label>Calories</label><input id="cf-cal" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Protein (g)</label><input id="cf-pro" class="inputmono" type="number" inputmode="decimal"></div></div>' +
     '<div class="two"><div class="field"><label>Carbs (g)</label><input id="cf-carb" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Fat (g)</label><input id="cf-fat" class="inputmono" type="number" inputmode="decimal"></div></div>' +
@@ -1322,7 +1322,7 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
-window.GP = { applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
+window.GP = { customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
 (function () {

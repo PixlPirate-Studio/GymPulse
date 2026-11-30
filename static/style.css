@@ -892,3 +892,4 @@ input[type=date]::-webkit-datetime-edit,input[type=time]::-webkit-datetime-edit{
 .dtiles b{display:block;font-family:var(--display);font-weight:400;font-size:20px}.dtiles span{font-size:12px;color:var(--muted)}
 .dex{padding:8px 0;border-top:1px solid var(--border)}
 .dex b{display:block;font-size:15px;color:var(--text)}.dex>span,.dex .grow>span{display:block;font-size:13px;color:var(--muted)}.dex .grow{color:var(--text)}
+input.filled{border-color:var(--lime)}

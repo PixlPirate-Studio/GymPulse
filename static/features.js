@@ -345,9 +345,10 @@ actions['lib-add'] = async (el) => {
 };
 
 // ---------------------------------------------------------------- camera barcode scanner
-const PHOTO_BTN = '<button class="btn alt block" data-a="scan-photo" style="margin-top:10px">Scan from a photo</button><input type="file" id="scan-file" accept="image/*" capture="environment" hidden>';
+// No "capture" here, so the phone offers the photo library as well as the camera.
+const PHOTO_BTN = '<button class="btn alt block" data-a="scan-photo" style="margin-top:10px">Use a photo (barcode or label)</button><input type="file" id="scan-file" accept="image/*" hidden>';
 X.scanBtn = () => (window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
-  ? '<button class="btn alt block" data-a="scan" style="margin-top:10px">Scan with camera</button>' + PHOTO_BTN
+  ? '<button class="btn alt block" data-a="scan" style="margin-top:10px">Scan barcode live</button>' + PHOTO_BTN + '<p class="small muted" style="margin-top:10px;font-size:12px;line-height:1.5">A photo can be from your camera roll. If it shows a Nutrition Facts label instead of a barcode, GymPulse reads the numbers for you.</p>'
   : PHOTO_BTN + '<p class="small muted" style="margin-top:10px">Camera scanning turns on when you open GymPulse through a secure (https) address, like your Cloudflare tunnel. Until then, type the number.</p>';
 let scanStream = null, scanStop = false;
 function stopScan() { scanStop = true; if (scanStream) { scanStream.getTracks().forEach((t) => t.stop()); scanStream = null; } }
@@ -423,12 +424,49 @@ async function decodePhoto(file) {
 }
 document.addEventListener('change', async (ev) => {
   if (!ev.target || ev.target.id !== 'scan-file' || !ev.target.files[0]) return;
-  toast('Reading the barcode...');
-  try {
-    const code = await decodePhoto(ev.target.files[0]);
-    if (!code) return toast('No barcode found. Get closer, keep it flat and sharp, or type the number.');
-    const f = $('#fbar'); if (f) f.value = code; actions.barcode();
-  } catch (e) { toast('Could not read that photo. Type the number instead.'); }
+  const file = ev.target.files[0];
+  toast('Reading the photo...');
+  let code = null;
+  try { code = await decodePhoto(file); } catch (e) {}
+  if (code) { const f = $('#fbar'); if (f) f.value = code; return actions.barcode(); }
+  readLabel(file, true);
 });
+
+// ---------------------------------------------------------------- nutrition label from a photo
+function shrink(file, max) {
+  return new Promise((res) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+      cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+      cv.toBlob((b) => res(b || file), 'image/jpeg', 0.9);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); res(file); };
+    img.src = url;
+  });
+}
+async function readLabel(file, fromBarcode) {
+  if (!$('#cf-name')) G.customFoodSheet();
+  const note = $('#cf-note'); if (note) note.textContent = 'Reading the label...';
+  const fd = new FormData(); fd.append('photo', await shrink(file, 2200), 'label.jpg');
+  let j = {};
+  try {
+    const res = await fetch('/api/foods/label-scan', { method: 'POST', headers: { 'X-GymPulse': '1' }, body: fd, credentials: 'same-origin' });
+    j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Could not read that photo.');
+  } catch (e) {
+    const n = $('#cf-note'); if (n) n.textContent = (fromBarcode ? 'No barcode found, and ' : '') + (e.message || '').replace(/^C/, fromBarcode ? 'c' : 'C') + ' You can type the numbers below.';
+    return;
+  }
+  const L = j.label, map = { serving: 'cf-serv', calories: 'cf-cal', protein: 'cf-pro', carbs: 'cf-carb', fat: 'cf-fat', fiber: 'cf-fib', sugar: 'cf-sug', sodium: 'cf-sod' };
+  Object.keys(map).forEach((k) => { const i = $('#' + map[k]); if (i && L[k] !== undefined) { i.value = L[k]; i.classList.add('filled'); } });
+  const miss = ['calories', 'protein', 'carbs', 'fat'].filter((k) => L[k] === undefined);
+  const n = $('#cf-note'); if (n) n.textContent = 'Filled in from the label. Check the numbers' + (miss.length ? ' and add ' + miss.join(', ') : '') + ', give it a name, then save.';
+  const nm = $('#cf-name'); if (nm) nm.focus();
+}
+actions['label-photo'] = () => { const f = $('#label-file'); if (f) { f.value = ''; f.click(); } };
+document.addEventListener('change', (ev) => { if (ev.target && ev.target.id === 'label-file' && ev.target.files[0]) readLabel(ev.target.files[0], false); });
+X.labelBtn = () => '<button class="btn alt block" data-a="label-photo" style="margin-bottom:12px">Fill in from a photo of the label</button><input type="file" id="label-file" accept="image/*" hidden><p class="small muted" id="cf-note" style="margin:-4px 0 12px;font-size:12px;line-height:1.5"></p>';
 X.sheetClosed = stopScan;
 })();

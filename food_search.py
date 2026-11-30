@@ -370,4 +370,92 @@ def register(app, h):
                                          else "too many searches, try later" if "429" in msg else msg[:80])
         return jsonify(out)
 
-    h.features.extend(["online_food_search", "builtin_foods"])
+    @app.post("/api/foods/label-scan")
+    @login_required()
+    def api_label_scan():
+        """Read the numbers from a photo of a Nutrition Facts label. Nothing is saved; the app fills a form to check."""
+        f = request.files.get("photo")
+        if not f:
+            return err("Choose a photo of the label.")
+        try:
+            got = read_label_image(f.read())
+        except RuntimeError:
+            return err("Label reading isn't installed on this server yet. Update GymPulse, then try again.", 503)
+        except Exception:
+            return err("Could not open that photo. Try another one.")
+        if "calories" not in got and len(got) < 2:
+            return err("Couldn't read a Nutrition Facts label in that photo. Get the whole panel in, flat and sharp, and try again.", 422)
+        return jsonify({"label": got})
+
+    h.features.extend(["online_food_search", "builtin_foods", "label_scan"])
+
+
+# ---------------------------------------------------------------- reading a nutrition label photo
+LABEL_NUM = r"[:\s]*([0-9OoIl|]+(?:[.,][0-9]+)?)\s*"
+
+
+def _num(s):
+    s = s.replace("O", "0").replace("o", "0").replace("I", "1").replace("l", "1").replace("|", "1").replace(",", ".")
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def _grams(txt, label, unit="g", hi=300):
+    """Find '<label> 12g'. OCR often reads 'g' as '9', so '129' with no unit becomes 12."""
+    m = re.search("(?:" + label + ")" + LABEL_NUM + r"(mg|m9|g|9)?(?![0-9%])", txt, re.I)
+    if not m:
+        return None
+    raw, u = m.group(1), (m.group(2) or "").lower()
+    if u == "9" or (not u and unit == "g" and len(raw) > 1 and raw.endswith("9") and "." not in raw):
+        raw = raw if u == "9" else raw[:-1]      # the trailing 9 was really the letter g
+    v = _num(raw)
+    return v if v is not None and v <= (hi if unit == "g" else 20000) else None
+
+
+def parse_label(txt):
+    """Pull the numbers off a US-style Nutrition Facts panel. Anything not found is left out."""
+    t = re.sub(r"[ \t]+", " ", txt)
+    out = {}
+    m = re.search(r"serving size\s*:?\s*([^\n]{1,50})", t, re.I)
+    if m:
+        out["serving"] = m.group(1).strip(" .:")
+    m = re.search(r"calories(?!\s*from)[^0-9\n]{0,25}\n?\s*[^0-9\n]{0,10}([0-9OoIl]{1,4})\b", t, re.I)
+    if m and _num(m.group(1)) is not None and _num(m.group(1)) <= 3000:
+        out["calories"] = _num(m.group(1))
+    for key, lab, unit in (("fat", r"total\s*fat", "g"), ("carbs", r"(?:total\s*)?carbo?hydrates?\.?|total\s*carb\.?", "g"),
+                           ("protein", r"protein", "g"), ("fiber", r"(?:dietary\s*)?fib(?:er|re)", "g"),
+                           ("sugar", r"(?<!added )(?<!added)(?:total\s*)?sugars?", "g"), ("sodium", r"sodium", "mg")):
+        v = _grams(t, lab, unit)
+        if v is not None:
+            out[key] = v
+    return out
+
+
+def read_label_image(raw):
+    import subprocess
+    import tempfile
+    from PIL import Image, ImageOps, ImageFilter
+    base = ImageOps.exif_transpose(Image.open(__import__("io").BytesIO(raw))).convert("L")
+    if base.width > 2400:
+        base = base.resize((2400, int(base.height * 2400 / base.width)))
+    big = base if base.width >= 1400 else base.resize((1600, int(base.height * 1600 / base.width)))
+    variants = (base, ImageOps.autocontrast(big, cutoff=1).filter(ImageFilter.SHARPEN))
+    best = {}
+    with tempfile.TemporaryDirectory() as tmpd:
+        for i, img in enumerate(variants):
+            path = os.path.join(tmpd, "%d.png" % i)
+            img.save(path)
+            for psm in ("6", "4"):
+                try:
+                    txt = subprocess.run(["tesseract", path, "stdout", "--psm", psm, "-l", "eng"],
+                                         capture_output=True, text=True, timeout=40).stdout
+                except (OSError, subprocess.TimeoutExpired):
+                    raise RuntimeError("no-ocr")
+                got = parse_label(txt)
+                if len(got) > len(best):
+                    best = got
+                if len(best) >= 8:
+                    return best
+    return best

@@ -95,3 +95,33 @@ def test_parsers():
     assert f["calories"] == 100 and f["protein"] == 3.5
     m = food_search.DESC_RE.search("Per 1 burger - Calories: 563kcal | Fat: 33.00g | Carbs: 44.00g | Protein: 26.00g")
     assert m.group(1) == "1 burger" and m.group(2) == "563"
+
+
+def test_label_parser_and_scan(app):
+    import io
+    import shutil
+    import pytest
+    got = food_search.parse_label("Nutrition Facts\nServing size 1 bar (40g)\nCalories\n190\nTotal Fat 79 9%\nSodium 95mg\n"
+                                  "Total Carbohydrate 24g\nDietary Fiber 3g\nTotal Sugars 129\nIncludes 10g Added Sugars\nProtein 10g")
+    assert got == {"serving": "1 bar (40g)", "calories": 190, "fat": 7, "sodium": 95, "carbs": 24, "fiber": 3, "sugar": 12, "protein": 10}
+    c = client(app); setup_admin(c)
+    assert c.post("/api/foods/label-scan", data={}, headers=H).status_code == 400
+    if not shutil.which("tesseract"):
+        pytest.skip("tesseract not installed")
+    from PIL import Image, ImageDraw, ImageFont
+    try:
+        font = ImageFont.truetype("DejaVuSans-Bold.ttf", 30)
+    except OSError:
+        pytest.skip("no font")
+    img = Image.new("RGB", (700, 520), "white")
+    d = ImageDraw.Draw(img)
+    for i, line in enumerate(["Nutrition Facts", "Serving size 1 cup (240mL)", "Calories 120", "Total Fat 5g",
+                              "Sodium 125mg", "Total Carbohydrate 12g", "Total Sugars 12g", "Protein 8g"]):
+        d.text((20, 20 + i * 60), line, font=font, fill="black")
+    buf = io.BytesIO(); img.save(buf, "JPEG")
+    r = c.post("/api/foods/label-scan", data={"photo": (io.BytesIO(buf.getvalue()), "l.jpg")}, headers=H,
+               content_type="multipart/form-data").get_json()["label"]
+    assert r["calories"] == 120 and r["fat"] == 5 and r["protein"] == 8 and r["sodium"] == 125
+    blank = io.BytesIO(); Image.new("RGB", (300, 300), "white").save(blank, "JPEG")
+    assert c.post("/api/foods/label-scan", data={"photo": (io.BytesIO(blank.getvalue()), "b.jpg")}, headers=H,
+                  content_type="multipart/form-data").status_code == 422
