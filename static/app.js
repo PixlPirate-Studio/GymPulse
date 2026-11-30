@@ -758,7 +758,7 @@ let addCtx = { meal: 'breakfast', scope: 'all', q: '' };
 async function pageAddFood(meal, opts) {
   if (meal) addCtx = Object.assign({ meal, scope: 'all', q: '', mode: null, ret: null }, opts || {});
   setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:22px">Add food</h1><p class="sub">' + (addCtx.mode === 'recipe' ? 'To your recipe' : 'To ' + esc(addCtx.meal) + ' · ' + new Date(S.foodDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long' })) + '</p></div></div>' +
-    '<div class="row gap8" style="margin-bottom:12px"><input id="fq" placeholder="Search foods, like banana or chicken" autocomplete="off" value="' + esc(addCtx.q) + '"><button class="sq cyan" data-a="barcode-toggle" aria-label="Barcode" style="width:56px;height:48px">' + I('barcode') + '</button></div>' +
+    '<div class="row gap8" style="margin-bottom:12px"><input id="fq" placeholder="Search foods, brands or restaurants" autocomplete="off" value="' + esc(addCtx.q) + '"><button class="sq cyan" data-a="barcode-toggle" aria-label="Barcode" style="width:56px;height:48px">' + I('barcode') + '</button></div>' +
     '<div class="seg" style="margin-bottom:12px">' + [['all', 'All'], ['fav', 'Favorites'], ['recent', 'Recent'], ['mine', 'Mine']].map((s) => '<button data-a="fscope" data-s="' + s[0] + '" class="' + (addCtx.scope === s[0] ? 'on' : '') + '">' + s[1] + '</button>').join('') + '</div>' +
     '<div id="fres"></div>' +
     '<div class="card hi" id="barcard"><div class="row gap12"><div class="sq cyan dark" style="width:48px;height:48px;background:var(--cyanbg2);color:var(--cyan);border-color:var(--cyan)">' + I('barcode') + '</div><div><b>Look up a barcode</b><div class="small muted" style="font-size:12px">Type the number printed under the barcode to fill in the label from Open Food Facts.</div></div></div>' +
@@ -777,22 +777,43 @@ async function runFoodSearch() {
   if (addCtx.scope === 'fav' && q) r.foods = r.foods.filter((f) => f.name.toLowerCase().indexOf(q) >= 0);
   await ext('loadFavs');
   const box = $('#fres'); if (!box || seq !== searchSeq) return;
-  box.innerHTML = r.foods.length ? r.foods.map(foodRow).join('') : '<p class="muted small" style="margin:6px 0 14px">' + (addCtx.scope === 'fav' ? 'No favorites yet. Open any food and tap the star to keep it here.' : 'Nothing found. Try another word, or create your own food below.') + '</p>';
+  const online = addCtx.scope === 'all' && q.length >= 3;
+  box.innerHTML = (r.foods.length ? r.foods.map(foodRow).join('') : online ? '' : '<p class="muted small" style="margin:6px 0 14px">' + (addCtx.scope === 'fav' ? 'No favorites yet. Open any food and tap the star to keep it here.' : addCtx.scope === 'all' && q.length < 3 ? 'Type a food, a brand or a restaurant meal, like "big mac" or "chobani".' : 'Nothing found. Try another word, or create your own food below.') + '</p>') +
+    (online ? '<div id="fnet"><div class="eyebrow" style="font-size:11px;margin:16px 0 10px">Stores and restaurants</div><p class="muted small netwait">Searching online food databases…</p></div>' : '');
+  if (online) { const qq = val('fq'); setTimeout(() => { if (seq === searchSeq) searchOnline(qq, seq); }, 450); }
 }
-const SRC = { usda: ['USDA', 'cyan'], off: ['Packaged', 'amber'], custom: ['Mine', 'lime'] };
+const NET = {};
+async function searchOnline(q, seq) {
+  let r;
+  try { r = await GET('/api/foods/online?q=' + encodeURIComponent(q)); } catch (e) { r = { foods: [], failed: true }; }
+  const box = $('#fnet'); if (!box || seq !== searchSeq) return;
+  const used = Object.keys(r.sources || {}).filter((k) => r.sources[k] === 'ok');
+  const credit = { off: 'Open Food Facts', fdc: 'USDA FoodData Central', fs: 'fatsecret' };
+  box.innerHTML = '<div class="eyebrow" style="font-size:11px;margin:16px 0 10px">Stores and restaurants</div>' +
+    (r.foods.length ? r.foods.map((f) => { NET[f.key] = f; return foodRow(Object.assign({}, f, { id: '', net: f.key })); }).join('') :
+      '<p class="muted small" style="margin:0 0 14px">' + (r.failed ? 'Could not reach the online food databases right now.' : 'No online matches. Try fewer or different words.') + '</p>') +
+    (used.length ? '<p class="small muted" style="font-size:11px;margin:4px 0 14px">' + (used.indexOf('fs') >= 0 ? 'Powered by fatsecret · ' : '') + 'Data from ' + used.filter((k) => k !== 'fs').map((k) => credit[k]).join(' and ') + '</p>' : '');
+}
+const SRC = { usda: ['Everyday', 'cyan'], off: ['Packaged', 'amber'], fdc: ['Grocery', 'amber'], fs: ['Restaurant & brands', 'cyan'], custom: ['Mine', 'lime'] };
 const FOODS = {};
-const foodRow = (f) => { FOODS[f.id] = f; const b = SRC[f.source]; return '<div class="res" data-a="pick-food" data-id="' + f.id + '" data-name="' + esc(f.name) + '" data-serving="' + esc(f.serving) + '" data-cal="' + f.calories + '" data-own="' + (f.owner_id && S.me && f.owner_id === S.me.id ? 1 : '') + '" style="cursor:pointer"><div class="grow"><div class="nm">' + esc(f.name) + '</div><div class="meta">' + esc(f.serving) + ' · <b>' + r0(f.calories) + ' cal</b> · ' + r0(f.protein) + 'g protein</div>' + (b || f.brand ? '<div style="margin-top:6px">' + (b ? '<span class="badge ' + b[1] + '">' + b[0] + '</span> ' : '') + (f.brand && f.brand !== 'USDA' ? '<span class="small muted">' + esc(f.brand) + '</span>' : '') + '</div>' : '') + '</div><div class="sq lime" style="width:48px;height:48px;border-radius:14px">' + I('plus') + '</div></div>'; };
+const foodRow = (f) => { if (f.id) FOODS[f.id] = f; const b = f.source === 'fdc' && !f.brand ? ['USDA', 'cyan'] : SRC[f.source]; return '<div class="res" data-a="' + (f.net ? 'pick-net" data-k="' + esc(f.net) : 'pick-food') + '" data-id="' + f.id + '" data-name="' + esc(f.name) + '" data-serving="' + esc(f.serving) + '" data-cal="' + f.calories + '" data-own="' + (f.owner_id && S.me && f.owner_id === S.me.id ? 1 : '') + '" style="cursor:pointer"><div class="grow"><div class="nm">' + esc(f.name) + '</div><div class="meta">' + esc(f.serving) + ' · <b>' + r0(f.calories) + ' cal</b> · ' + r0(f.protein) + 'g protein</div>' + (b || f.brand ? '<div style="margin-top:6px">' + (b ? '<span class="badge ' + b[1] + '">' + b[0] + '</span> ' : '') + (f.brand && f.brand !== 'USDA' ? '<span class="small muted">' + esc(f.brand) + '</span>' : '') + '</div>' : '') + '</div><div class="sq lime" style="width:48px;height:48px;border-radius:14px">' + I('plus') + '</div></div>'; };
 function pickFood(el) {
   const d = el.dataset;
   const f = FOODS[d.id] || {};
-  const facts = () => { const k = parseFloat(val('srv')) || 0; return '<div class="facts">' + NUT.map((n) => '<div><span>' + n[1] + '</span><b>' + nfmt((f[n[0]] || 0) * k) + (n[3] === 'cal' ? '' : ' ' + n[3]) + '</b></div>').join('') + '</div>'; };
+  let por = f.portions || [];
+  if (typeof por === 'string') { try { por = JSON.parse(por || '[]'); } catch (e) { por = []; } }
+  por = [[d.serving, 1]].concat((por || []).filter((p) => p && p[0] && +p[1] > 0));
+  const facts = () => { const k = (parseFloat(val('srv')) || 0) * portionRatio(); return '<div class="facts">' + NUT.map((n) => '<div><span>' + n[1] + '</span><b>' + nfmt((f[n[0]] || 0) * k) + (n[3] === 'cal' ? '' : ' ' + n[3]) + '</b></div>').join('') + '</div>'; };
   sheet('<div class="row between gap8" style="align-items:flex-start"><h2 class="title" style="font-size:22px">' + esc(d.name) + '</h2>' + ext('favBtn', d.id) + '</div><p class="sub" style="margin-bottom:14px">1 serving = ' + esc(d.serving) + (f.brand && f.brand !== 'USDA' ? ' · ' + esc(f.brand) : '') + '</p>' +
-    '<div class="field"><label>How many servings?</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div><div id="srv-facts"></div>' +
+    (por.length > 1 ? '<div class="two"><div class="field"><label>How many?</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div><div class="field"><label>Serving size</label><select id="srv-por" style="font-weight:700">' + por.map((p, i) => '<option value="' + (+p[1]) + '"' + (i ? '' : ' selected') + '>' + esc(p[0]) + '</option>').join('') + '</select></div></div>' :
+      '<div class="field"><label>How many servings?</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div>') + '<div id="srv-facts"></div>' +
     '<button class="btn block" data-a="confirm-food" data-id="' + d.id + '">' + (addCtx.mode === 'recipe' ? 'Add to recipe' : 'Add to ' + esc(addCtx.meal)) + '</button>' +
     (d.own ? '<button class="btn danger block" style="margin-top:10px" data-a="food-del" data-id="' + d.id + '">Delete this food</button>' : ''));
   const upd = () => { const b = $('#srv-facts'); if (b) b.innerHTML = facts(); };
   upd(); const si = $('#srv'); if (si) si.addEventListener('input', upd);
+  const sp = $('#srv-por'); if (sp) sp.addEventListener('change', upd);
 }
+function portionRatio() { const p = $('#srv-por'); return p ? (parseFloat(p.value) || 1) : 1; }
 function afterFoodAdded() {
   if (addCtx.ret) { const r = addCtx.ret; S.pageFn = r; return r(); }
   closePage(); go('food');
@@ -944,8 +965,23 @@ async function pageAdmin() {
     '<div class="card"><div class="eyebrow" style="font-size:10px;margin-bottom:12px">Add a user</div><div class="two"><div class="field"><label>Username</label><input id="nu-name" autocapitalize="none" placeholder="e.g. taylor"></div><div class="field"><label>Temp password</label><input id="nu-pw" placeholder="they change it"></div></div>' +
     '<div class="row gap8"><div class="seg" style="flex:1" id="nu-role"><button class="on" data-a="nu-role" data-r="user">Standard</button><button data-a="nu-role" data-r="admin">Admin</button></div><button class="btn" style="flex:1" data-a="adm-add">Create user</button></div></div>' +
     '<div class="card good"><p style="font-size:13px;line-height:1.6"><b class="lime">Standard</b> users see only their own workouts, stats and food.<br><b class="amber">Admins</b> can also add, disable and reset users, and download backups. Admins can\'t read other people\'s weight or food.</p></div>' +
-    '<div id="x-set"></div><div class="card tight"><div class="row between"><div><b>Database backup</b><div class="small muted" style="font-size:12px">Nightly copies are kept in your appdata folder</div></div><a class="btn outline sm" href="/api/admin/backup" style="text-decoration:none">Download</a></div></div>');
+    '<div id="x-set"></div><div id="food-src"></div><div class="card tight"><div class="row between"><div><b>Database backup</b><div class="small muted" style="font-size:12px">Nightly copies are kept in your appdata folder</div></div><a class="btn outline sm" href="/api/admin/backup" style="text-decoration:none">Download</a></div></div>');
   ext('afterPage', 'admin');
+  foodSourcesCard();
+}
+async function foodSourcesCard() {
+  let s; try { s = await GET('/api/admin/food-sources'); } catch (e) { return; }
+  const box = $('#food-src'); if (!box) return;
+  const ok = (on) => '<span class="badge ' + (on ? 'cyan' : '') + '">' + (on ? 'On' : 'Off') + '</span>';
+  box.innerHTML = '<div class="card"><div class="eyebrow" style="font-size:10px;margin-bottom:10px">Food search sources</div>' +
+    '<p class="small muted" style="line-height:1.55;margin-bottom:12px">Everyone\'s food search uses these. Built-in everyday foods: <b>' + nfmt(s.builtin) + '</b>. Open Food Facts (packaged groceries) is always on.</p>' +
+    '<div class="row between" style="margin-bottom:6px"><b>USDA grocery foods</b>' + ok(true) + '</div>' +
+    '<p class="small muted" style="font-size:12px;line-height:1.5;margin-bottom:8px">' + (s.usda_key ? 'Using your key (1,000 searches an hour).' : 'Using the shared demo key, which only allows a few searches an hour. Get a free key in a minute at <a href="https://fdc.nal.usda.gov/api-key-signup" target="_blank" rel="noopener">fdc.nal.usda.gov/api-key-signup</a>.') + '</p>' +
+    '<div class="field"><input id="fs-usda" autocapitalize="none" autocomplete="off" placeholder="' + (s.usda_key ? 'Key saved. Paste a new one to replace it' : 'Paste your USDA key') + '"></div>' +
+    '<div class="row between" style="margin:14px 0 6px"><b>Restaurants (fatsecret)</b>' + ok(s.fatsecret) + '</div>' +
+    '<p class="small muted" style="font-size:12px;line-height:1.5;margin-bottom:8px">Adds chain restaurants and more brands. Free developer account at <a href="https://platform.fatsecret.com/platform-api" target="_blank" rel="noopener">platform.fatsecret.com</a>, then copy the Client ID and Client Secret here.</p>' +
+    '<div class="two"><div class="field"><input id="fs-id" autocapitalize="none" autocomplete="off" placeholder="Client ID"></div><div class="field"><input id="fs-sec" autocapitalize="none" autocomplete="off" type="password" placeholder="Client Secret"></div></div>' +
+    '<div class="row gap8"><button class="btn" style="flex:1" data-a="fsrc-save">Save keys</button><button class="btn alt" style="flex:1" data-a="fsrc-test">Test search</button></div><div id="fsrc-out" class="small muted" style="margin-top:10px;line-height:1.6"></div></div>';
 }
 function pwSheet() {
   sheet('<h2 class="title" style="font-size:22px">Change password</h2><div class="spacer"></div><div class="field"><input id="pw-old" type="password" placeholder="Current password" autocomplete="current-password"></div><div class="field"><input id="pw-new" type="password" placeholder="New password (8+ characters)" autocomplete="new-password"></div><button class="btn block" data-a="change-pw">Change password</button>');
@@ -1120,8 +1156,16 @@ const actions = {
   fscope(el) { addCtx.scope = el.dataset.s; document.querySelectorAll('[data-a=fscope]').forEach((b) => b.classList.toggle('on', b === el)); runFoodSearch(); },
   'barcode-toggle'() { const c = $('#barcard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = $('#fbar'); if (i) i.focus(); } },
   'pick-food'(el) { pickFood(el); },
+  async 'pick-net'(el) {
+    if (el.dataset.busy) return; el.dataset.busy = 1; el.style.opacity = .6;
+    try {
+      const r = await POST('/api/foods/online/save', { key: el.dataset.k });
+      FOODS[r.food.id] = r.food;
+      pickFood({ dataset: { id: r.food.id, name: r.food.name, serving: r.food.serving } });
+    } catch (e) { fail(e); } finally { delete el.dataset.busy; el.style.opacity = ''; }
+  },
   async 'confirm-food'(el) {
-    const s = parseFloat(val('srv')); if (!s) return toast('Type how many servings.');
+    const s = Math.round((parseFloat(val('srv')) || 0) * portionRatio() * 1000) / 1000; if (!s) return toast('Type how many servings.');
     if (addCtx.mode === 'recipe') { closeSheet(); return ext('recipeAddItem', FOODS[el.dataset.id], s); }
     try { await POST('/api/diary', { food_id: +el.dataset.id, meal: addCtx.meal, servings: s, date: S.foodDate }); } catch (e) { return fail(e); }
     closeSheet(); toast('Added to ' + addCtx.meal + '.'); afterFoodAdded();
@@ -1220,6 +1264,17 @@ const actions = {
   async 'plan-rename'() { const n = prompt('New name for this workout:', S.plan); if (n && n.trim() && n.trim() !== S.plan) { try { await PUT('/api/plans', { old: S.plan, new: n.trim() }); setPlan(n.trim()); refreshAfterEx(); } catch (e) { fail(e); } } },
   async 'plan-delete'() { if (!confirm('Delete the workout "' + S.plan + '" and all its exercises?')) return; try { const r = await DEL('/api/plans?name=' + encodeURIComponent(S.plan)); setPlan(r.plans[0]); refreshAfterEx(); } catch (e) { fail(e); } },
   'nu-role'(el) { nuRole = el.dataset.r; document.querySelectorAll('#nu-role button').forEach((b) => b.classList.toggle('on', b === el)); },
+  async 'fsrc-save'() {
+    const b = {}; const u = val('fs-usda').trim(), i = val('fs-id').trim(), c = val('fs-sec').trim();
+    if (u) b.usda_key = u; if (i) b.fatsecret_id = i; if (c) b.fatsecret_secret = c;
+    if (!Object.keys(b).length) return toast('Paste a key first.');
+    try { await PUT('/api/admin/food-sources', b); toast('Saved.'); foodSourcesCard(); } catch (e) { fail(e); }
+  },
+  async 'fsrc-test'() {
+    const o = $('#fsrc-out'); if (o) o.textContent = 'Testing…';
+    try { const r = await POST('/api/admin/food-sources/test', {}); const n = { off: 'Open Food Facts', fdc: 'USDA', fs: 'fatsecret' };
+      if ($('#fsrc-out')) $('#fsrc-out').innerHTML = Object.keys(r).map((k) => '<b>' + n[k] + ':</b> ' + esc(r[k])).join('<br>'); } catch (e) { fail(e); }
+  },
   async 'adm-add'() { try { await POST('/api/admin/users', { username: val('nu-name'), password: val('nu-pw'), role: nuRole }); toast('User created.'); pageAdmin(); } catch (e) { fail(e); } },
   'adm-menu'(el) {
     const d = el.dataset;

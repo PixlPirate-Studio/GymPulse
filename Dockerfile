@@ -1,3 +1,10 @@
+# Stage 1: turn the USDA everyday-foods list into a small file the app loads on start.
+# If the download fails the app still builds, it just starts without the built-in list.
+FROM python:3.12-slim AS foods
+WORKDIR /b
+COPY tools/build_usda.py .
+RUN mkdir -p out && (python build_usda.py https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_sr_legacy_food_csv_2018-04.zip out/usda_sr.json.gz || echo "USDA list skipped")
+
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -8,7 +15,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py api_tokens.py workouts_plus.py social_plus.py food_plus.py guide.py tidy.py programs.py planner.py insights.py import_usda.py ./
+COPY app.py api_tokens.py workouts_plus.py social_plus.py food_plus.py guide.py tidy.py programs.py planner.py insights.py food_search.py import_usda.py ./
+COPY --from=foods /b/out/ ./data/
 COPY static ./static
 
 RUN mkdir -p /config

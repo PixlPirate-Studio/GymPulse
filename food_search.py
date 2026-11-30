@@ -1,0 +1,373 @@
+"""
+Food search like the big apps: a built-in list of everyday foods (USDA, works
+offline), plus live searches of Open Food Facts, USDA FoodData Central
+(2 million+ branded grocery foods) and FatSecret (restaurants and brands).
+
+Open Food Facts needs no setup. USDA works out of the box with a shared demo key
+(about 10 searches an hour); a free personal key raises that to 1,000 an hour.
+FatSecret needs a free developer account. Keys are set by an admin in Settings
+or with the environment variables GYMPULSE_USDA_KEY, FATSECRET_ID, FATSECRET_SECRET.
+"""
+
+import base64
+import gzip
+import json
+import os
+import re
+import threading
+import time
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+from flask import g, jsonify, request
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS app_settings(
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL DEFAULT ''
+);
+"""
+MIGRATIONS = (("foods", "ext_id", "TEXT"), ("foods", "portions", "TEXT DEFAULT ''"))
+NUTS = ("calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium")
+HERE = os.path.dirname(os.path.abspath(__file__))
+UA = "GymPulse (self-hosted fitness tracker)"
+USDA_FILE_CANDIDATES = (os.environ.get("GYMPULSE_USDA_FILE", ""), os.path.join(HERE, "data", "usda_sr.json.gz"))
+
+
+def _get(url, headers=None, data=None, timeout=7):
+    h = {"User-Agent": UA, "Accept": "application/json"}
+    h.update(headers or {})
+    req = urllib.request.Request(url, data=data, headers=h)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _n(v, hi=100000):
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return 0.0
+    return max(0.0, min(hi, v))
+
+
+# ---------------------------------------------------------------- Open Food Facts
+def off_parse(p):
+    n = p.get("nutriments") or {}
+    kcal = n.get("energy-kcal_100g")
+    if kcal is None and n.get("energy_100g") is not None:
+        kcal = _n(n.get("energy_100g")) / 4.184
+    name = (p.get("product_name_en") or p.get("product_name") or "").strip()
+    if kcal is None or not name:
+        return None
+    grams = _n(p.get("serving_quantity"), 5000)
+    k = grams / 100.0 if grams else 1.0
+    serving = (p.get("serving_size") or "").strip()[:60] if grams else "100 g"
+    f = {"name": name[:90], "brand": (p.get("brands") or "").split(",")[0].strip()[:60], "serving": serving or "100 g",
+         "calories": round(_n(kcal) * k, 1), "protein": round(_n(n.get("proteins_100g")) * k, 1),
+         "carbs": round(_n(n.get("carbohydrates_100g")) * k, 1), "fat": round(_n(n.get("fat_100g")) * k, 1),
+         "fiber": round(_n(n.get("fiber_100g")) * k, 1), "sugar": round(_n(n.get("sugars_100g")) * k, 1),
+         "sodium": round(_n(n.get("sodium_100g")) * 1000 * k), "portions": []}
+    if grams:
+        f["portions"] = [["100 g", round(100.0 / grams, 4)]]
+    return f
+
+
+def off_search(q, cfg):
+    url = ("https://world.openfoodfacts.org/cgi/search.pl?" + urllib.parse.urlencode({
+        "search_terms": q, "search_simple": 1, "action": "process", "json": 1, "page_size": 20, "sort_by": "unique_scans_n",
+        "fields": "code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity",
+        "tagtype_0": "countries", "tag_contains_0": "contains", "tag_0": "united-states"}))
+    out = []
+    for p in _get(url, timeout=8).get("products", []):
+        f = off_parse(p)
+        if f and p.get("code"):
+            f.update(key="off:" + str(p["code"]), source="off", barcode=str(p["code"]))
+            out.append(f)
+    return out
+
+
+# ---------------------------------------------------------------- USDA FoodData Central
+FDC_IDS = {"calories": (1008, 208), "protein": (1003, 203), "carbs": (1005, 205), "fat": (1004, 204),
+           "fiber": (1079, 291), "sugar": (2000, 269), "sodium": (1093, 307)}
+
+
+def fdc_parse(f):
+    vals = {}
+    for x in f.get("foodNutrients", []):
+        nid = x.get("nutrientId") or x.get("nutrient", {}).get("id")
+        num = str(x.get("nutrientNumber") or x.get("nutrient", {}).get("number") or "")
+        for k, (i, nn) in FDC_IDS.items():
+            if nid == i or num == str(nn):
+                if k == "calories" and (x.get("unitName") or "").upper() == "KJ":
+                    continue
+                vals[k] = _n(x.get("value", x.get("amount")))
+    if "calories" not in vals:
+        return None
+    dt = f.get("dataType", "")
+    portions, base_label, base_g = [], "100 g", 100.0
+    if dt == "Branded" and f.get("servingSize") and (f.get("servingSizeUnit") or "").lower() in ("g", "ml", "grm", "mlt"):
+        base_g = _n(f["servingSize"], 5000) or 100.0
+        hh = (f.get("householdServingFullText") or "").strip()
+        unit = "ml" if (f.get("servingSizeUnit") or "").lower() in ("ml", "mlt") else "g"
+        base_label = ("%s (%g %s)" % (hh, base_g, unit) if hh else "%g %s" % (base_g, unit))[:60]
+        portions = [["100 " + unit, round(100.0 / base_g, 4)]]
+    elif f.get("foodMeasures"):
+        ms = [m for m in f["foodMeasures"] if _n(m.get("gramWeight")) > 0 and m.get("disseminationText") and
+              "quantity not specified" not in m.get("disseminationText", "").lower()]
+        if ms:
+            base_g = _n(ms[0]["gramWeight"])
+            base_label = ("%s (%g g)" % (ms[0]["disseminationText"], round(base_g)))[:60]
+            portions = [["%s (%g g)" % (m["disseminationText"][:40], round(_n(m["gramWeight"]))), round(_n(m["gramWeight"]) / base_g, 4)]
+                        for m in ms[:6]]
+            portions.append(["100 g", round(100.0 / base_g, 4)])
+    k = base_g / 100.0
+    name = (f.get("description") or "").strip()
+    brand = (f.get("brandName") or f.get("brandOwner") or "").strip()
+    if name.isupper():
+        name = name.title()
+    out = {"name": name[:90], "brand": brand.title()[:60] if brand.isupper() else brand[:60], "serving": base_label,
+           "portions": portions}
+    for key in NUTS:
+        out[key] = round(vals.get(key, 0) * k, 1) if key != "sodium" else round(vals.get(key, 0) * k)
+    return out
+
+
+def fdc_search(q, cfg):
+    key = cfg.get("usda_key") or "DEMO_KEY"
+    body = json.dumps({"query": q, "pageSize": 25,
+                       "dataType": ["Branded", "Survey (FNDDS)", "Foundation"]}).encode("utf-8")
+    data = _get("https://api.nal.usda.gov/fdc/v1/foods/search?api_key=" + urllib.parse.quote(key),
+                headers={"Content-Type": "application/json"}, data=body, timeout=8)
+    out = []
+    for f in data.get("foods", []):
+        p = fdc_parse(f)
+        if p and f.get("fdcId"):
+            p.update(key="fdc:%s" % f["fdcId"], source="fdc", barcode=str(f.get("gtinUpc") or "") or None)
+            out.append(p)
+    return out
+
+
+# ---------------------------------------------------------------- FatSecret
+_FS = {"token": None, "exp": 0, "id": None}
+_FS_LOCK = threading.Lock()
+
+
+def fs_token(cfg):
+    with _FS_LOCK:
+        if _FS["token"] and _FS["exp"] > time.time() + 60 and _FS["id"] == cfg.get("fatsecret_id"):
+            return _FS["token"]
+        auth = base64.b64encode(("%s:%s" % (cfg["fatsecret_id"], cfg["fatsecret_secret"])).encode()).decode()
+        data = _get("https://oauth.fatsecret.com/connect/token", headers={
+            "Authorization": "Basic " + auth, "Content-Type": "application/x-www-form-urlencoded"},
+            data=b"grant_type=client_credentials&scope=basic", timeout=8)
+        _FS.update(token=data["access_token"], exp=time.time() + int(data.get("expires_in", 3600)), id=cfg.get("fatsecret_id"))
+        return _FS["token"]
+
+
+DESC_RE = re.compile(r"Per (.+?) - Calories: ([\d.]+)kcal \| Fat: ([\d.]+)g \| Carbs: ([\d.]+)g \| Protein: ([\d.]+)g", re.I)
+
+
+def fs_search(q, cfg):
+    if not (cfg.get("fatsecret_id") and cfg.get("fatsecret_secret")):
+        return []
+    tok = fs_token(cfg)
+    data = _get("https://platform.fatsecret.com/rest/foods/search/v1?" + urllib.parse.urlencode(
+        {"search_expression": q, "format": "json", "max_results": 25}), headers={"Authorization": "Bearer " + tok})
+    items = (data.get("foods") or {}).get("food") or []
+    if isinstance(items, dict):
+        items = [items]
+    out = []
+    for f in items:
+        m = DESC_RE.search(f.get("food_description") or "")
+        if not m:
+            continue
+        out.append({"key": "fs:%s" % f["food_id"], "source": "fs", "name": f.get("food_name", "")[:90],
+                    "brand": (f.get("brand_name") or "")[:60], "serving": m.group(1)[:60],
+                    "calories": _n(m.group(2)), "fat": _n(m.group(3)), "carbs": _n(m.group(4)), "protein": _n(m.group(5)),
+                    "fiber": 0, "sugar": 0, "sodium": 0, "portions": [], "barcode": None})
+    return out
+
+
+def fs_detail(fid, cfg):
+    """Full nutrients and every serving size for one FatSecret food."""
+    tok = fs_token(cfg)
+    data = _get("https://platform.fatsecret.com/rest/food/v4?" + urllib.parse.urlencode(
+        {"food_id": fid, "format": "json"}), headers={"Authorization": "Bearer " + tok})
+    food = data.get("food") or {}
+    sv = (food.get("servings") or {}).get("serving") or []
+    if isinstance(sv, dict):
+        sv = [sv]
+    if not sv:
+        return None
+    base = next((s for s in sv if str(s.get("is_default")) == "1"), sv[0])
+
+    def cal(s):
+        return _n(s.get("calories")) or 0.0001
+    out = {"name": food.get("food_name", "")[:90], "brand": (food.get("brand_name") or "")[:60],
+           "serving": (base.get("serving_description") or "1 serving")[:60],
+           "calories": _n(base.get("calories")), "protein": _n(base.get("protein")), "carbs": _n(base.get("carbohydrate")),
+           "fat": _n(base.get("fat")), "fiber": _n(base.get("fiber")), "sugar": _n(base.get("sugar")),
+           "sodium": round(_n(base.get("sodium"))),
+           "portions": [[(s.get("serving_description") or "")[:50], round(cal(s) / cal(base), 4)]
+                        for s in sv[:8] if s is not base and s.get("serving_description")]}
+    return out
+
+
+def register(app, h):
+    db, rows, one, err, body, text = h.db, h.rows, h.one, h.err, h.body, h.text
+    login_required, now = h.login_required, h.now
+
+    # ---------- settings ----------
+    def settings():
+        s = {r["key"]: r["value"] for r in rows("SELECT key, value FROM app_settings")}
+        for k, env in (("usda_key", "GYMPULSE_USDA_KEY"), ("fatsecret_id", "FATSECRET_ID"), ("fatsecret_secret", "FATSECRET_SECRET")):
+            if not s.get(k) and os.environ.get(env):
+                s[k] = os.environ[env]
+        return s
+
+    app.online_providers = {"off": off_search, "fdc": fdc_search, "fs": fs_search}
+    app.online_detail = {"fs": fs_detail}
+    cache = {}
+
+    # ---------- built-in everyday foods ----------
+    def load_builtin():
+        path = next((p for p in USDA_FILE_CANDIDATES if p and os.path.exists(p)), None)
+        if not path:
+            return 0
+        try:
+            with gzip.open(path, "rt", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            return 0
+        conn = h.connect()
+        try:
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_foods_ext ON foods(ext_id)")
+            have = conn.execute("SELECT value FROM app_settings WHERE key='builtin_foods'").fetchone()
+            if have and have[0] == data.get("version"):
+                return 0
+            conn.execute("DELETE FROM foods WHERE source='usda' AND owner_id IS NULL")
+            conn.executemany(
+                "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,fiber,sugar,sodium,source,portions) "
+                "VALUES(NULL,?,'',?,?,?,?,?,?,?,?,'usda',?)",
+                [(f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], json.dumps(f[9])) for f in data["foods"]])
+            conn.execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES('builtin_foods',?)", (data.get("version", ""),))
+            conn.commit()
+            return len(data["foods"])
+        finally:
+            conn.close()
+
+    app.load_builtin_foods = load_builtin
+    if not os.environ.get("GYMPULSE_NO_BUILTIN_FOODS"):
+        try:
+            load_builtin()
+        except Exception as e:     # never stop the app from starting
+            app.logger.warning("Built-in foods not loaded: %s", e)
+
+    # ---------- live search ----------
+    pool = ThreadPoolExecutor(max_workers=6)
+
+    @app.get("/api/foods/online")
+    @login_required()
+    def api_foods_online():
+        """Search the internet food databases at once. Results can be added with /api/foods/online/save."""
+        q = text(request.args.get("q"), 60)
+        if len(q) < 2:
+            return jsonify({"foods": [], "sources": {}})
+        cfg = settings()
+        futs = {name: pool.submit(fn, q, cfg) for name, fn in app.online_providers.items()}
+        found, status = [], {}
+        for name, fut in futs.items():
+            try:
+                res = fut.result(timeout=9)
+                status[name] = "ok" if res or name != "fs" or cfg.get("fatsecret_id") else "off"
+                found.append(res)
+            except Exception as e:
+                status[name] = "error"
+                app.logger.info("Food search %s failed: %s", name, e)
+                found.append([])
+        # interleave so every source shows near the top; drop near-duplicates by name+brand
+        seen, merged = set(), []
+        for i in range(max([len(x) for x in found] + [0])):
+            for lst in (found[2] if len(found) > 2 else [], found[1] if len(found) > 1 else [], found[0]):
+                if i < len(lst):
+                    f = lst[i]
+                    sig = (f["name"].lower(), (f.get("brand") or "").lower())
+                    if sig in seen:
+                        continue
+                    seen.add(sig)
+                    cache[f["key"]] = (time.time(), f)
+                    merged.append(f)
+        if len(cache) > 3000:
+            for k, _ in sorted(cache.items(), key=lambda kv: kv[1][0])[:1500]:
+                cache.pop(k, None)
+        return jsonify({"foods": merged[:50], "sources": status,
+                        "demo_key": not cfg.get("usda_key"), "fatsecret": bool(cfg.get("fatsecret_id"))})
+
+    @app.post("/api/foods/online/save")
+    @login_required()
+    def api_foods_online_save():
+        """Keep an internet result in the shared food list so it can be logged (and found again offline)."""
+        key = text(body().get("key"), 80)
+        hit = cache.get(key)
+        if not hit:
+            return err("That result expired. Search again.", 404)
+        f = dict(hit[1])
+        old = one("SELECT * FROM foods WHERE ext_id=?", (key,))
+        if old:
+            return jsonify({"food": old})
+        src = key.split(":", 1)[0]
+        if src in app.online_detail:
+            try:
+                more = app.online_detail[src](key.split(":", 1)[1], settings())
+                if more:
+                    f.update(more)
+            except Exception as e:
+                app.logger.info("Food detail %s failed: %s", key, e)
+        cur = db().execute(
+            "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,fiber,sugar,sodium,source,barcode,ext_id,portions) "
+            "VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (f["name"], f.get("brand", ""), f["serving"], f["calories"], f["protein"], f["carbs"], f["fat"],
+             f.get("fiber", 0), f.get("sugar", 0), f.get("sodium", 0), f["source"], f.get("barcode"), key,
+             json.dumps(f.get("portions") or [])))
+        db().commit()
+        return jsonify({"food": one("SELECT * FROM foods WHERE id=?", (cur.lastrowid,))})
+
+    # ---------- admin: keys ----------
+    @app.get("/api/admin/food-sources")
+    @login_required(admin=True)
+    def api_food_sources():
+        s = settings()
+        return jsonify({"usda_key": bool(s.get("usda_key")), "fatsecret": bool(s.get("fatsecret_id") and s.get("fatsecret_secret")),
+                        "builtin": one("SELECT COUNT(*) AS n FROM foods WHERE source='usda'")["n"]})
+
+    @app.put("/api/admin/food-sources")
+    @login_required(admin=True)
+    def api_food_sources_set():
+        b = body()
+        for k in ("usda_key", "fatsecret_id", "fatsecret_secret"):
+            if k in b:
+                v = text(b.get(k), 200).strip()
+                db().execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES(?,?)", (k, v))
+        db().commit()
+        _FS.update(token=None, exp=0)
+        return api_food_sources()
+
+    @app.post("/api/admin/food-sources/test")
+    @login_required(admin=True)
+    def api_food_sources_test():
+        """Try one search on each source and report what worked."""
+        cfg, out = settings(), {}
+        for name, fn in app.online_providers.items():
+            if name == "fs" and not cfg.get("fatsecret_id"):
+                out[name] = "not set up"
+                continue
+            try:
+                out[name] = "%d results" % len(fn("apple", cfg))
+            except Exception as e:
+                msg = str(e)
+                out[name] = "error: " + ("key not accepted" if "403" in msg or "401" in msg or "invalid_client" in msg
+                                         else "too many searches, try later" if "429" in msg else msg[:80])
+        return jsonify(out)
+
+    h.features.extend(["online_food_search", "builtin_foods"])

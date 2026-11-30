@@ -1,0 +1,97 @@
+import gzip
+import json
+import os
+import sys
+
+os.environ["GYMPULSE_NO_THREADS"] = "1"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from test_app import app, client, setup_admin, add_user, H  # noqa: F401,E402
+import food_search  # noqa: E402
+
+
+def fake(source, name, cal, brand=""):
+    return {"key": "%s:%s" % (source, name.replace(" ", "")), "source": source, "name": name, "brand": brand,
+            "serving": "1 serving (50 g)", "calories": cal, "protein": 5, "carbs": 10, "fat": 2, "fiber": 1,
+            "sugar": 3, "sodium": 100, "portions": [["100 g", 2.0]], "barcode": None}
+
+
+def test_online_search_merges_sources_and_saves(app):
+    c = client(app); setup_admin(c)
+    calls = []
+
+    def off(q, cfg):
+        calls.append(("off", q)); return [fake("off", "Greek Yogurt", 90, "Chobani")]
+
+    def fdc(q, cfg):
+        return [fake("fdc", "Greek Yogurt", 95, "Chobani"), fake("fdc", "Plain Yogurt", 60)]
+
+    def broken(q, cfg):
+        raise RuntimeError("down")
+    app.online_providers = {"off": off, "fdc": fdc, "fs": broken}
+    r = c.get("/api/foods/online?q=yogurt").get_json()
+    names = [(f["source"], f["name"]) for f in r["foods"]]
+    assert ("fdc", "Plain Yogurt") in names and len(names) == 2        # same name+brand shown once
+    assert r["sources"]["fs"] == "error" and r["sources"]["off"] == "ok" and r["demo_key"]
+
+    key = next(f["key"] for f in r["foods"] if f["name"] == "Plain Yogurt")
+    food = c.post("/api/foods/online/save", json={"key": key}, headers=H).get_json()["food"]
+    assert food["calories"] == 60 and food["owner_id"] is None and json.loads(food["portions"]) == [["100 g", 2.0]]
+    again = c.post("/api/foods/online/save", json={"key": key}, headers=H).get_json()["food"]
+    assert again["id"] == food["id"]                                      # no duplicates
+    assert c.post("/api/foods/online/save", json={"key": "off:nope"}, headers=H).status_code == 404
+    # saved results show up in the normal search for everyone
+    pat = add_user(c, "pat")
+    assert any(f["id"] == food["id"] for f in pat.get("/api/foods/search?q=plain yogurt").get_json()["foods"])
+    assert pat.get("/api/foods/online?q=a").get_json()["foods"] == []
+
+
+def test_fatsecret_detail_used_on_save(app):
+    c = client(app); setup_admin(c)
+    app.online_providers = {"fs": lambda q, cfg: [fake("fs", "Big Burger", 500, "Burger Place")]}
+    app.online_detail = {"fs": lambda fid, cfg: {"serving": "1 burger", "calories": 563, "fiber": 3,
+                                                 "portions": [["1 small burger", 0.6]]}}
+    key = c.get("/api/foods/online?q=burger").get_json()["foods"][0]["key"]
+    food = c.post("/api/foods/online/save", json={"key": key}, headers=H).get_json()["food"]
+    assert food["calories"] == 563 and food["serving"] == "1 burger" and food["fiber"] == 3
+
+
+def test_admin_keys(app):
+    c = client(app); setup_admin(c)
+    pat = add_user(c, "pat")
+    assert pat.get("/api/admin/food-sources").status_code == 403
+    r = c.put("/api/admin/food-sources", json={"usda_key": "abc", "fatsecret_id": "id1", "fatsecret_secret": "s"}, headers=H).get_json()
+    assert r["usda_key"] and r["fatsecret"]
+    seen = {}
+    app.online_providers = {"fdc": lambda q, cfg: seen.update(cfg) or []}
+    c.get("/api/foods/online?q=apple")
+    assert seen["usda_key"] == "abc"
+    app.online_providers = {"fdc": lambda q, cfg: [1, 2], "fs": lambda q, cfg: (_ for _ in ()).throw(RuntimeError("HTTP Error 401"))}
+    t = c.post("/api/admin/food-sources/test", json={}, headers=H).get_json()
+    assert t["fdc"] == "2 results" and "key not accepted" in t["fs"]
+
+
+def test_builtin_foods_import(app, tmp_path, monkeypatch):
+    c = client(app); setup_admin(c)
+    path = tmp_path / "usda.json.gz"
+    with gzip.open(path, "wt") as fh:
+        json.dump({"version": "t1", "foods": [["Bananas, raw", "1 medium (118 g)", 105, 1.3, 27, 0.4, 3.1, 14.4, 1,
+                                               [["100 g", 0.8475]]]]}, fh)
+    monkeypatch.setattr(food_search, "USDA_FILE_CANDIDATES", (str(path),))
+    assert app.load_builtin_foods() == 1
+    assert app.load_builtin_foods() == 0                                  # same version is skipped
+    f = c.get("/api/foods/search?q=banana").get_json()["foods"][0]
+    assert f["source"] == "usda" and f["serving"] == "1 medium (118 g)" and f["calories"] == 105
+
+
+def test_parsers():
+    p = food_search.off_parse({"product_name": "Bar", "brands": "Acme,Other", "serving_size": "40 g", "serving_quantity": 40,
+                               "nutriments": {"energy-kcal_100g": 400, "proteins_100g": 20, "sodium_100g": 0.5}})
+    assert p["calories"] == 160 and p["protein"] == 8 and p["sodium"] == 200 and p["brand"] == "Acme"
+    f = food_search.fdc_parse({"description": "CHEERIOS", "dataType": "Branded", "brandOwner": "GENERAL MILLS",
+                               "servingSize": 28, "servingSizeUnit": "g", "householdServingFullText": "1 cup",
+                               "foodNutrients": [{"nutrientId": 1008, "value": 357, "unitName": "KCAL"},
+                                                 {"nutrientId": 1003, "value": 12.5}]})
+    assert f["name"] == "Cheerios" and f["brand"] == "General Mills" and f["serving"] == "1 cup (28 g)"
+    assert f["calories"] == 100 and f["protein"] == 3.5
+    m = food_search.DESC_RE.search("Per 1 burger - Calories: 563kcal | Fat: 33.00g | Carbs: 44.00g | Protein: 26.00g")
+    assert m.group(1) == "1 burger" and m.group(2) == "563"
