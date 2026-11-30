@@ -125,3 +125,24 @@ def test_label_parser_and_scan(app):
     blank = io.BytesIO(); Image.new("RGB", (300, 300), "white").save(blank, "JPEG")
     assert c.post("/api/foods/label-scan", data={"photo": (io.BytesIO(blank.getvalue()), "b.jpg")}, headers=H,
                   content_type="multipart/form-data").status_code == 422
+
+
+def test_fatsecret_errors_are_explained(monkeypatch):
+    monkeypatch.setattr(food_search, "fs_token", lambda cfg: "tok")
+    monkeypatch.setattr(food_search, "_get", lambda *a, **k: {"error": {"code": 21, "message": "Invalid IP address detected: '203.0.113.9'"}})
+    import pytest
+    with pytest.raises(food_search.FatSecretError, match="203.0.113.9"):
+        food_search.fs_search("apple", {"fatsecret_id": "a", "fatsecret_secret": "b"})
+    monkeypatch.setattr(food_search, "_get", lambda *a, **k: {"foods": {"food": {"food_id": "1", "food_name": "Apple",
+                        "food_description": "Per 100g - Calories: 52kcal | Fat: 0.17g | Carbs: 13.81g | Protein: 0.26g"}}})
+    r = food_search.fs_search("apple", {"fatsecret_id": "a", "fatsecret_secret": "b"})
+    assert r[0]["serving"] == "100g" and r[0]["calories"] == 52
+
+
+def test_off_falls_back_to_new_search(monkeypatch):
+    def fake_get(url, **k):
+        if "cgi/search.pl" in url:
+            raise OSError("HTTP Error 503: Service Temporarily Unavailable")
+        return {"hits": [{"code": "1", "product_name": "Apple Chips", "nutriments": {"energy-kcal_100g": 500}}]}
+    monkeypatch.setattr(food_search, "_get", fake_get)
+    assert food_search.off_search("apple", {})[0]["name"] == "Apple Chips"

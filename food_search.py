@@ -73,18 +73,36 @@ def off_parse(p):
     return f
 
 
-def off_search(q, cfg):
-    url = ("https://world.openfoodfacts.org/cgi/search.pl?" + urllib.parse.urlencode({
-        "search_terms": q, "search_simple": 1, "action": "process", "json": 1, "page_size": 20, "sort_by": "unique_scans_n",
-        "fields": "code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity",
-        "tagtype_0": "countries", "tag_contains_0": "contains", "tag_0": "united-states"}))
+OFF_FIELDS = "code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity"
+
+
+def off_rows(products):
     out = []
-    for p in _get(url, timeout=8).get("products", []):
+    for p in products:
         f = off_parse(p)
         if f and p.get("code"):
             f.update(key="off:" + str(p["code"]), source="off", barcode=str(p["code"]))
             out.append(f)
     return out
+
+
+def off_search(q, cfg):
+    """Open Food Facts' old search is busy and limited to about 10 searches a minute,
+    so when it says no we ask their newer search server instead."""
+    try:
+        return off_search_v1(q)
+    except Exception:
+        data = _get("https://search.openfoodfacts.org/search?" + urllib.parse.urlencode(
+            {"q": q, "page_size": 20, "langs": "en", "fields": OFF_FIELDS}), timeout=8)
+        return off_rows(data.get("hits") or data.get("products") or [])
+
+
+def off_search_v1(q):
+    url = ("https://world.openfoodfacts.org/cgi/search.pl?" + urllib.parse.urlencode({
+        "search_terms": q, "search_simple": 1, "action": "process", "json": 1, "page_size": 20, "sort_by": "unique_scans_n",
+        "fields": OFF_FIELDS,
+        "tagtype_0": "countries", "tag_contains_0": "contains", "tag_0": "united-states"}))
+    return off_rows(_get(url, timeout=6).get("products", []))
 
 
 # ---------------------------------------------------------------- USDA FoodData Central
@@ -165,6 +183,24 @@ def fs_token(cfg):
         return _FS["token"]
 
 
+class FatSecretError(Exception):
+    pass
+
+
+def fs_check(data):
+    e = data.get("error") if isinstance(data, dict) else None
+    if e:
+        msg = e.get("message", "") if isinstance(e, dict) else str(e)
+        code = str(e.get("code", "")) if isinstance(e, dict) else ""
+        if code == "21" or "ip address" in msg.lower():
+            ip = re.search(r"(\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]{6,})", msg, re.I)
+            raise FatSecretError("needs your server's address allowed" + (": " + ip.group(1) if ip else ""))
+        if code in ("2", "3", "4", "5", "6", "7", "8", "9", "13", "14"):
+            raise FatSecretError("key not accepted")
+        raise FatSecretError(msg[:80] or "error " + code)
+    return data
+
+
 DESC_RE = re.compile(r"Per (.+?) - Calories: ([\d.]+)kcal \| Fat: ([\d.]+)g \| Carbs: ([\d.]+)g \| Protein: ([\d.]+)g", re.I)
 
 
@@ -174,17 +210,28 @@ def fs_search(q, cfg):
     tok = fs_token(cfg)
     data = _get("https://platform.fatsecret.com/rest/foods/search/v1?" + urllib.parse.urlencode(
         {"search_expression": q, "format": "json", "max_results": 25}), headers={"Authorization": "Bearer " + tok})
+    fs_check(data)
+    if not isinstance(data, dict) or "foods" not in data:
+        raise FatSecretError("unexpected reply: " + json.dumps(data)[:80])
     items = (data.get("foods") or {}).get("food") or []
     if isinstance(items, dict):
         items = [items]
     out = []
     for f in items:
-        m = DESC_RE.search(f.get("food_description") or "")
-        if not m:
-            continue
+        d = f.get("food_description") or ""
+        m = DESC_RE.search(d)
+        if m:
+            serving, cal, fat, carbs, pro = m.groups()
+        else:     # same numbers, looser match in case the wording shifts
+            got = {k: re.search(k + r"\s*:\s*([\d.]+)", d, re.I) for k in ("Calories", "Fat", "Carbs", "Protein")}
+            sv = re.search(r"Per\s+(.+?)\s+-", d)
+            if not got["Calories"]:
+                continue
+            serving = sv.group(1) if sv else "1 serving"
+            cal, fat, carbs, pro = [(got[k].group(1) if got[k] else 0) for k in ("Calories", "Fat", "Carbs", "Protein")]
         out.append({"key": "fs:%s" % f["food_id"], "source": "fs", "name": f.get("food_name", "")[:90],
-                    "brand": (f.get("brand_name") or "")[:60], "serving": m.group(1)[:60],
-                    "calories": _n(m.group(2)), "fat": _n(m.group(3)), "carbs": _n(m.group(4)), "protein": _n(m.group(5)),
+                    "brand": (f.get("brand_name") or "")[:60], "serving": serving[:60],
+                    "calories": _n(cal), "fat": _n(fat), "carbs": _n(carbs), "protein": _n(pro),
                     "fiber": 0, "sugar": 0, "sodium": 0, "portions": [], "barcode": None})
     return out
 
@@ -194,6 +241,7 @@ def fs_detail(fid, cfg):
     tok = fs_token(cfg)
     data = _get("https://platform.fatsecret.com/rest/food/v4?" + urllib.parse.urlencode(
         {"food_id": fid, "format": "json"}), headers={"Authorization": "Bearer " + tok})
+    fs_check(data)
     food = data.get("food") or {}
     sv = (food.get("servings") or {}).get("serving") or []
     if isinstance(sv, dict):
@@ -228,7 +276,8 @@ def register(app, h):
 
     app.online_providers = {"off": off_search, "fdc": fdc_search, "fs": fs_search}
     app.online_detail = {"fs": fs_detail}
-    cache = {}
+    cache, recent = {}, {}
+    app.online_recent = recent
 
     # ---------- built-in everyday foods ----------
     def load_builtin():
@@ -275,6 +324,10 @@ def register(app, h):
         if len(q) < 2:
             return jsonify({"foods": [], "sources": {}})
         cfg = settings()
+        qk = q.lower().strip()
+        hit = recent.get(qk)
+        if hit and hit[0] > time.time() - 900:
+            return jsonify(hit[1])
         futs = {name: pool.submit(fn, q, cfg) for name, fn in app.online_providers.items()}
         found, status = [], {}
         for name, fut in futs.items():
@@ -301,8 +354,14 @@ def register(app, h):
         if len(cache) > 3000:
             for k, _ in sorted(cache.items(), key=lambda kv: kv[1][0])[:1500]:
                 cache.pop(k, None)
-        return jsonify({"foods": merged[:50], "sources": status,
-                        "demo_key": not cfg.get("usda_key"), "fatsecret": bool(cfg.get("fatsecret_id"))})
+        res = {"foods": merged[:50], "sources": status,
+               "demo_key": not cfg.get("usda_key"), "fatsecret": bool(cfg.get("fatsecret_id"))}
+        if "error" not in status.values():
+            recent[qk] = (time.time(), res)
+            if len(recent) > 300:
+                for k, _ in sorted(recent.items(), key=lambda kv: kv[1][0])[:150]:
+                    recent.pop(k, None)
+        return jsonify(res)
 
     @app.post("/api/foods/online/save")
     @login_required()
@@ -351,6 +410,7 @@ def register(app, h):
                 db().execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES(?,?)", (k, v))
         db().commit()
         _FS.update(token=None, exp=0)
+        recent.clear()
         return api_food_sources()
 
     @app.post("/api/admin/food-sources/test")
@@ -364,9 +424,13 @@ def register(app, h):
                 continue
             try:
                 out[name] = "%d results" % len(fn("apple", cfg))
+            except FatSecretError as e:
+                out[name] = "error: " + str(e)
             except Exception as e:
                 msg = str(e)
-                out[name] = "error: " + ("key not accepted" if "403" in msg or "401" in msg or "invalid_client" in msg
+                out[name] = "error: " + ("busy right now (normal for Open Food Facts), try again in a minute"
+                                         if "503" in msg or "timed out" in msg else
+                                         "key not accepted" if "403" in msg or "401" in msg or "invalid_client" in msg
                                          else "too many searches, try later" if "429" in msg else msg[:80])
         return jsonify(out)
 
