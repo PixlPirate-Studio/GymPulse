@@ -834,24 +834,35 @@ function pickFood(el) {
   if (typeof por === 'string') { try { por = JSON.parse(por || '[]'); } catch (e) { por = []; } }
   por = [[d.serving, 1]].concat((por || []).filter((p) => p && p[0] && +p[1] > 0));
   const gs = gramsOf(d.serving), rec = addCtx.mode === 'recipe';
+  // servings in one package: saved on the food, or worked out from the package weight
+  const pkg = +f.package_servings || (gs > 0 && +f.package_g > 0 ? +f.package_g / gs : 0);
   if (gs > 0) {     // let people enter a weight straight from the package
     por = por.filter((p) => !/^(100 g|1 oz \(28 g\))$/.test(p[0]));
     por.push(['ounces (oz)', 28.3495 / gs], ['pounds (lb)', 453.592 / gs], ['grams (g)', 1 / gs]);
-    if (+f.package_g > 0) por.splice(1, 0, ['package (' + fmtWeight(+f.package_g) + ')', +f.package_g / gs]);
   }
-  const pkgPick = rec && gs > 0 && +f.package_g > 0;     // recipes usually use the whole bag
+  por.splice(1, 0, pkg ? ['whole package (' + (Math.round(pkg * 10) / 10) + ' servings)', pkg] : ['whole package', 'ask']);
+  const sel = rec ? 1 : 0;     // recipes usually use the whole bag
   const facts = () => { const k = (parseFloat(val('srv')) || 0) * portionRatio(); return '<div class="facts">' + NUT.map((n) => '<div><span>' + n[1] + '</span><b>' + nfmt((f[n[0]] || 0) * k) + (n[3] === 'cal' ? '' : ' ' + n[3]) + '</b></div>').join('') + '</div>'; };
   sheet('<div class="row between gap8" style="align-items:flex-start"><h2 class="title" style="font-size:22px">' + esc(d.name) + '</h2>' + ext('favBtn', d.id) + '</div><p class="sub" style="margin-bottom:14px">1 serving = ' + esc(d.serving) + (f.brand && f.brand !== 'USDA' ? ' · ' + esc(f.brand) : '') + '</p>' +
-    (rec ? '<p class="small muted" style="margin:-6px 0 12px;line-height:1.5">' + (pkgPick ? 'Set to the whole package (' + fmtWeight(+f.package_g) + ', about ' + (Math.round(+f.package_g / gs * 10) / 10) + ' servings). Change it if you only used part.' : gs > 0 ? 'Used a whole package? Pick pounds or ounces and type the weight from the package, like 1 lb.' : 'Enter how much of this went into the whole recipe. Nutrition is added up, then split by the recipe\'s number of servings.') + '</p>' : '') +
-    (por.length > 1 ? '<div class="two"><div class="field"><label>' + (rec ? 'How much did you use?' : 'How many?') + '</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div><div class="field"><label>Measured in</label><select id="srv-por" style="font-weight:700">' + por.map((p, i) => '<option value="' + (+p[1]) + '"' + ((pkgPick ? i === 1 : !i) ? ' selected' : '') + '>' + esc(p[0]) + '</option>').join('') + '</select></div></div>' :
-      '<div class="field"><label>' + (rec ? 'How many servings did you use?' : 'How many servings?') + '</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div>') + '<div id="srv-facts"></div>' +
+    '<div class="two"><div class="field"><label>' + (rec ? 'How much did you use?' : 'How many?') + '</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div><div class="field"><label>Measured in</label><select id="srv-por" style="font-weight:700">' + por.map((p, i) => '<option value="' + (p[1] === 'ask' ? 'ask' : +p[1]) + '"' + (i === sel ? ' selected' : '') + '>' + esc(p[0]) + '</option>').join('') + '</select></div></div>' +
+    '<div class="field" id="pkg-ask" hidden><label>Servings in one package</label><input id="srv-pkgn" class="inputmono" type="number" step="0.5" inputmode="decimal" placeholder="e.g. 4.5"><div class="small muted" style="margin-top:6px;line-height:1.45">It\'s at the top of the label: "about 4.5 servings per container". GymPulse remembers it for next time.</div></div>' +
+    '<div id="srv-facts"></div>' +
     '<button class="btn block" data-a="confirm-food" data-id="' + d.id + '">' + (addCtx.mode === 'recipe' ? 'Add to recipe' : 'Add to ' + esc(addCtx.meal)) + '</button>' +
     (d.own ? '<button class="btn danger block" style="margin-top:10px" data-a="food-del" data-id="' + d.id + '">Delete this food</button>' : ''));
-  const upd = () => { const b = $('#srv-facts'); if (b) b.innerHTML = facts(); };
-  upd(); const si = $('#srv'); if (si) si.addEventListener('input', upd);
-  const sp = $('#srv-por'); if (sp) sp.addEventListener('change', upd);
+  const upd = () => {
+    const ask = $('#srv-por') && $('#srv-por').value === 'ask', box = $('#pkg-ask');
+    if (box) box.hidden = !ask;
+    const b = $('#srv-facts'); if (b) b.innerHTML = facts();
+  };
+  upd();
+  ['srv', 'srv-pkgn'].forEach((id) => { const x = $('#' + id); if (x) x.addEventListener('input', upd); });
+  const sp = $('#srv-por'); if (sp) sp.addEventListener('change', () => { upd(); if (sp.value === 'ask') { const n = $('#srv-pkgn'); if (n) n.focus(); } });
 }
-function portionRatio() { const p = $('#srv-por'); return p ? (parseFloat(p.value) || 1) : 1; }
+function portionRatio() {
+  const p = $('#srv-por'); if (!p) return 1;
+  if (p.value === 'ask') return parseFloat(val('srv-pkgn')) || 0;
+  return parseFloat(p.value) || 1;
+}
 function afterFoodAdded() {
   if (addCtx.ret) { const r = addCtx.ret; S.pageFn = r; return r(); }
   closePage(); go('food');
@@ -862,7 +873,7 @@ function customFoodSheet() {
     '<div class="two"><div class="field"><label>Calories</label><input id="cf-cal" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Protein (g)</label><input id="cf-pro" class="inputmono" type="number" inputmode="decimal"></div></div>' +
     '<div class="two"><div class="field"><label>Carbs (g)</label><input id="cf-carb" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Fat (g)</label><input id="cf-fat" class="inputmono" type="number" inputmode="decimal"></div></div>' +
     '<div class="two"><div class="field"><label>Fiber (g)</label><input id="cf-fib" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Sugar (g)</label><input id="cf-sug" class="inputmono" type="number" inputmode="decimal"></div></div>' +
-    '<div class="field"><label>Sodium (mg)</label><input id="cf-sod" class="inputmono" type="number" inputmode="decimal"></div>' +
+    '<div class="two"><div class="field"><label>Sodium (mg)</label><input id="cf-sod" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Servings per package</label><input id="cf-pkg" class="inputmono" type="number" step="0.5" inputmode="decimal" placeholder="optional"></div></div>' +
     '<button class="btn block" data-a="save-custom">' + (addCtx.mode === 'recipe' ? 'Save and add to recipe' : 'Save and add') + '</button>');
 }
 
@@ -1235,7 +1246,10 @@ const actions = {
     } catch (e) { fail(e); } finally { delete el.dataset.busy; el.style.opacity = ''; }
   },
   async 'confirm-food'(el) {
+    const asking = $('#srv-por') && $('#srv-por').value === 'ask';
+    if (asking && !(parseFloat(val('srv-pkgn')) > 0)) return toast('Type how many servings are in one package.');
     const s = Math.round((parseFloat(val('srv')) || 0) * portionRatio() * 1000) / 1000; if (!s) return toast('Type how many servings.');
+    if (asking) { try { const r = await PUT('/api/foods/' + el.dataset.id + '/package', { servings: parseFloat(val('srv-pkgn')) }); FOODS[r.food.id] = r.food; } catch (e) {} }
     if (addCtx.mode === 'recipe') { closeSheet(); return ext('recipeAddItem', FOODS[el.dataset.id], s); }
     try { await POST('/api/diary', { food_id: +el.dataset.id, meal: addCtx.meal, servings: s, date: S.foodDate }); } catch (e) { return fail(e); }
     closeSheet(); toast('Added to ' + addCtx.meal + '.'); afterFoodAdded();
@@ -1248,7 +1262,7 @@ const actions = {
   async 'hist-del'(el) { if (confirm('Delete this workout from your history?')) { await DEL('/api/session/' + el.dataset.id); toast('Workout deleted.'); go('history'); } },
   async 'save-custom'() {
     try {
-      const r = await POST('/api/foods', { name: val('cf-name'), serving: val('cf-serv'), calories: val('cf-cal'), protein: val('cf-pro'), carbs: val('cf-carb'), fat: val('cf-fat'), fiber: val('cf-fib'), sugar: val('cf-sug'), sodium: val('cf-sod') });
+      const r = await POST('/api/foods', { name: val('cf-name'), serving: val('cf-serv'), calories: val('cf-cal'), protein: val('cf-pro'), carbs: val('cf-carb'), fat: val('cf-fat'), fiber: val('cf-fib'), sugar: val('cf-sug'), sodium: val('cf-sod'), package_servings: val('cf-pkg') || null });
       FOODS[r.food.id] = r.food;
       if (addCtx.mode === 'recipe') { closeSheet(); return ext('recipeAddItem', r.food, 1); }
       await POST('/api/diary', { food_id: r.food.id, meal: addCtx.meal, servings: 1, date: S.foodDate }); closeSheet(); toast('Added to ' + addCtx.meal + '.'); afterFoodAdded();

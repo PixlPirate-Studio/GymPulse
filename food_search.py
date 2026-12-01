@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS app_settings(
   value TEXT NOT NULL DEFAULT ''
 );
 """
-MIGRATIONS = (("foods", "ext_id", "TEXT"), ("foods", "portions", "TEXT DEFAULT ''"), ("foods", "package_g", "REAL"))
+MIGRATIONS = (("foods", "ext_id", "TEXT"), ("foods", "portions", "TEXT DEFAULT ''"), ("foods", "package_g", "REAL"), ("foods", "package_servings", "REAL"))
 NUTS = ("calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium")
 HERE = os.path.dirname(os.path.abspath(__file__))
 UA = "GymPulse (self-hosted fitness tracker)"
@@ -476,6 +476,20 @@ def register(app, h):
                                          else "too many searches, try later" if "429" in msg else msg[:80])
         return jsonify(out)
 
+    @app.put("/api/foods/<int:fid>/package")
+    @login_required()
+    def api_food_package(fid):
+        """Remember how many servings are in one package, so "whole package" is one tap next time."""
+        f = one("SELECT * FROM foods WHERE id=?", (fid,))
+        if not f or (f["owner_id"] is not None and f["owner_id"] != g.user["id"]):
+            return err("Not found.", 404)
+        n = h.num(body().get("servings"), 0.1, 500, None)
+        if not n:
+            return err("Type how many servings are in the package.")
+        db().execute("UPDATE foods SET package_servings=? WHERE id=?", (round(n, 2), fid))
+        db().commit()
+        return jsonify({"food": one("SELECT * FROM foods WHERE id=?", (fid,))})
+
     @app.post("/api/foods/label-scan")
     @login_required()
     def api_label_scan():
@@ -524,6 +538,9 @@ def parse_label(txt):
     """Pull the numbers off a US-style Nutrition Facts panel. Anything not found is left out."""
     t = re.sub(r"[ \t]+", " ", txt)
     out = {}
+    m = re.search(r"(?:about\s*)?([0-9.]+)\s*servings?\s*per\s*(?:container|package|bag|box)", t, re.I)
+    if m and _num(m.group(1)) and _num(m.group(1)) <= 500:
+        out["servings_per"] = _num(m.group(1))
     m = re.search(r"serving size\s*:?\s*([^\n]{1,50})", t, re.I)
     if m:
         out["serving"] = m.group(1).strip(" .:")
@@ -562,6 +579,6 @@ def read_label_image(raw):
                 got = parse_label(txt)
                 if len(got) > len(best):
                     best = got
-                if len(best) >= 8:
+                if len(best) >= 9:
                     return best
     return best

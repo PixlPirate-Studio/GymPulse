@@ -159,3 +159,15 @@ def test_package_size_kept(app):
     food = c.post("/api/foods/online/save", json={"key": k}, headers=H).get_json()["food"]
     assert food["package_g"] == 340
     assert food_search.weight_g("16 OZ/453.6 G") == 453.6 and food_search.weight_g("8 fl oz") == 0
+
+
+def test_servings_per_package(app):
+    c = client(app); setup_admin(c)
+    f = c.post("/api/foods", json={"name": "Riced cauliflower", "serving": "3/4 cup (76 g)", "calories": 15,
+                                   "package_servings": 4.5}, headers=H).get_json()["food"]
+    assert f["package_servings"] == 4.5
+    r = c.put("/api/foods/%d/package" % f["id"], json={"servings": 5}, headers=H).get_json()["food"]
+    assert r["package_servings"] == 5
+    pat = add_user(c, "pat")
+    assert pat.put("/api/foods/%d/package" % f["id"], json={"servings": 2}, headers=H).status_code == 404   # someone else's food
+    assert c.put("/api/foods/%d/package" % f["id"], json={"servings": 0}, headers=H).status_code == 400

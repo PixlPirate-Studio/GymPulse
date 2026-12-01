@@ -483,7 +483,7 @@ async function readLabel(file, fromBarcode) {
     const n = $('#cf-note'); if (n) n.textContent = (fromBarcode ? 'No barcode found, and ' : '') + (e.message || '').replace(/^C/, fromBarcode ? 'c' : 'C') + ' You can type the numbers below.';
     return;
   }
-  const L = j.label, map = { serving: 'cf-serv', calories: 'cf-cal', protein: 'cf-pro', carbs: 'cf-carb', fat: 'cf-fat', fiber: 'cf-fib', sugar: 'cf-sug', sodium: 'cf-sod' };
+  const L = j.label, map = { serving: 'cf-serv', calories: 'cf-cal', protein: 'cf-pro', carbs: 'cf-carb', fat: 'cf-fat', fiber: 'cf-fib', sugar: 'cf-sug', sodium: 'cf-sod', servings_per: 'cf-pkg' };
   Object.keys(map).forEach((k) => { const i = $('#' + map[k]); if (i && L[k] !== undefined) { i.value = L[k]; i.classList.add('filled'); } });
   const miss = ['calories', 'protein', 'carbs', 'fat'].filter((k) => L[k] === undefined);
   const n = $('#cf-note'); if (n) n.textContent = 'Filled in from the label. Check the numbers' + (miss.length ? ' and add ' + miss.join(', ') : '') + ', give it a name, then save.';

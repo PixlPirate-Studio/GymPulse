@@ -1143,6 +1143,9 @@ def create_app():
             "VALUES(?,?,?,?,?,?,?,?,?,?,?, 'custom')",
             (g.user["id"], f["name"], f["brand"], f["serving"], f["calories"], f["protein"], f["carbs"], f["fat"],
              f["fiber"], f["sugar"], f["sodium"]))
+        ps = num(body().get("package_servings"), 0.1, 500, None)
+        if ps:
+            db().execute("UPDATE foods SET package_servings=? WHERE id=?", (ps, cur.lastrowid))
         db().commit()
         return jsonify({"food": one("SELECT * FROM foods WHERE id=?", (cur.lastrowid,))})
 
