@@ -325,6 +325,7 @@ actions['lib-open'] = async (el) => {
   sheet('<h2 class="title" style="font-size:22px;margin-bottom:12px">' + esc(c.name) + '</h2>' + guideBody(c) +
     (live ? '<button class="btn block" style="margin-top:14px" data-a="lib-now" data-slug="' + c.slug + '">' + I('plus') + ' Add to this workout</button>' : '') +
     '<button class="btn ' + (live ? 'alt ' : '') + 'block" style="margin-top:' + (live ? 10 : 14) + 'px" data-a="lib-add" data-slug="' + c.slug + '">Add to the "' + esc(S.plan) + '" routine</button>' +
+    '<button class="btn outline block" style="margin-top:10px" data-a="lib-other" data-slug="' + c.slug + '" data-name="' + esc(c.name) + '">Add to new workout</button>' +
     (c.kind === 'sets' ? '<button class="btn outline block" style="margin-top:10px" data-a="ex-stats" data-name="' + esc(c.name) + '">My progress on this</button>' : ''));
 };
 // Add straight into the workout you're doing right now (great for an empty workout).
@@ -336,12 +337,35 @@ actions['lib-now'] = async (el) => {
   d.exercises.push({ id, cid: 'e' + id + 'x' + Date.now().toString(36), routine_id: null, name: c.name, kind: c.kind, sets_total: c.kind === 'sets' ? (c.sets_total || 3) : 0, sets_done: 0, completed: 0, category: c.category, note: c.tip || '', reps: c.reps || '', seconds: c.seconds || 75, ss: 0, logs: [], last: null, best: 0 });
   G.saveDoc(); S.focus = id; closeSheet(); G.closePage(); toast('Added ' + c.name + '.'); go('today'); G.fetchLast();
 };
+async function addCardTo(slug, plan) {
+  const c = (await GET('/api/exercise-guide/' + slug)).card;
+  await POST('/api/routine', { plan, name: c.name, category: c.category, kind: c.kind, sets_total: c.sets_total, reps: c.reps, seconds: c.seconds, note: c.tip });
+  return c;
+}
 actions['lib-add'] = async (el) => {
+  try { await addCardTo(el.dataset.slug, S.plan); closeSheet(); toast('Added to ' + S.plan + '.'); } catch (e) { fail(e); }
+};
+// Name a brand-new workout and put this exercise in it (other existing workouts are offered too).
+actions['lib-other'] = (el) => {
+  const slug = el.dataset.slug, others = (S.plans || []).filter((p) => p !== S.plan);
+  sheet('<h2 class="title" style="font-size:22px">Add to new workout</h2><p class="sub" style="margin-bottom:14px">' + esc(el.dataset.name) + ' will be the first exercise in it.</p>' +
+    '<div class="field"><label>Name of the new workout</label><input id="lw-name" maxlength="40" placeholder="e.g. Leg day" autocomplete="off"></div>' +
+    '<button class="btn block" data-a="lib-new-plan" data-slug="' + slug + '">Create and add</button>' +
+    (others.length ? '<div class="eyebrow" style="font-size:11px;margin:18px 0 10px">Or add to another workout</div><div class="chips" style="flex-wrap:wrap;overflow:visible">' +
+      others.map((p) => '<button data-a="lib-to-plan" data-slug="' + slug + '" data-p="' + esc(p) + '">' + esc(p) + '</button>').join('') + '</div>' : ''));
+  setTimeout(() => { const i = $('#lw-name'); if (i) i.focus(); }, 300);
+};
+actions['lib-new-plan'] = async (el) => {
+  const name = val('lw-name').trim(); if (!name) return toast('Type a name for the new workout.');
   try {
-    const c = (await GET('/api/exercise-guide/' + el.dataset.slug)).card;
-    await POST('/api/routine', { plan: S.plan, name: c.name, category: c.category, kind: c.kind, sets_total: c.sets_total, reps: c.reps, seconds: c.seconds, note: c.tip });
-    closeSheet(); toast('Added to ' + S.plan + '.');
+    await POST('/api/plans', { name, copy_from: '' });
+    await addCardTo(el.dataset.slug, name);
+    S.plans = (S.plans || []).concat([name]);
+    closeSheet(); toast('Created "' + name + '" with this exercise.');
   } catch (e) { fail(e); }
+};
+actions['lib-to-plan'] = async (el) => {
+  try { await addCardTo(el.dataset.slug, el.dataset.p); closeSheet(); toast('Added to ' + el.dataset.p + '.'); } catch (e) { fail(e); }
 };
 
 // ---------------------------------------------------------------- camera barcode scanner

@@ -100,3 +100,13 @@ def test_admin_deletes_user(app):
         assert app.h.one("SELECT COUNT(*) AS n FROM diary WHERE user_id=?", (pid,))["n"] == 0
     assert pat.get("/api/me").get_json().get("user") is None   # their sign-in stops working
     assert pat.get("/api/diary").status_code == 401
+
+
+def test_new_workout_then_add_exercise(app):
+    c = client(app); setup_admin(c)
+    assert c.post("/api/plans", json={"name": "Leg day", "copy_from": ""}, headers=H).status_code == 200
+    r = c.post("/api/routine", json={"plan": "Leg day", "name": "Squat", "category": "Legs", "kind": "sets",
+                                     "sets_total": 3, "reps": "8-10"}, headers=H)
+    assert r.status_code == 200
+    d = c.get("/api/routine?plan=Leg day").get_json()
+    assert "Leg day" in d["plans"] and any(e["name"] == "Squat" and e.get("plan", "Leg day") == "Leg day" for e in d["routine"])
