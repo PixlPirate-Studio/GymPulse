@@ -486,7 +486,8 @@ async function readLabel(file, fromBarcode) {
   const L = j.label, map = { serving: 'cf-serv', calories: 'cf-cal', protein: 'cf-pro', carbs: 'cf-carb', fat: 'cf-fat', fiber: 'cf-fib', sugar: 'cf-sug', sodium: 'cf-sod', servings_per: 'cf-pkg' };
   Object.keys(map).forEach((k) => { const i = $('#' + map[k]); if (i && L[k] !== undefined) { i.value = L[k]; i.classList.add('filled'); } });
   const miss = ['calories', 'protein', 'carbs', 'fat'].filter((k) => L[k] === undefined);
-  const n = $('#cf-note'); if (n) n.textContent = 'Filled in from the label. Check the numbers' + (miss.length ? ' and add ' + miss.join(', ') : '') + ', give it a name, then save.';
+  G.S.labelRead = true;
+  const n = $('#cf-note'); if (n) n.textContent = 'Filled in from the label. Check the numbers' + (miss.length ? ' and add ' + miss.join(', ') : '') + ($('#cf-name') && $('#cf-name').value ? '' : ', give it a name') + ', then save. It will be marked Verified and shared with everyone.';
   const nm = $('#cf-name'); if (nm) nm.focus();
 }
 actions['label-photo'] = () => { const f = $('#label-file'); if (f) { f.value = ''; f.click(); } };

@@ -775,7 +775,7 @@ async function pageAddFood(meal, opts) {
   if (meal) addCtx = Object.assign({ meal, scope: 'all', q: '', mode: null, ret: null }, opts || {});
   setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:22px">Add food</h1><p class="sub">' + (addCtx.mode === 'recipe' ? 'To your recipe' : 'To ' + esc(addCtx.meal) + ' · ' + new Date(S.foodDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long' })) + '</p></div></div>' +
     '<div class="row gap8" style="margin-bottom:12px"><input id="fq" placeholder="Search foods, brands or restaurants" autocomplete="off" value="' + esc(addCtx.q) + '"><button class="sq cyan" data-a="barcode-toggle" aria-label="Barcode" style="width:56px;height:48px">' + I('barcode') + '</button></div>' +
-    '<div class="seg" style="margin-bottom:12px">' + [['all', 'All'], ['fav', 'Favorites'], ['recent', 'Recent'], ['mine', 'Mine']].map((s) => '<button data-a="fscope" data-s="' + s[0] + '" class="' + (addCtx.scope === s[0] ? 'on' : '') + '">' + s[1] + '</button>').join('') + '</div>' +
+    '<div class="seg" style="margin-bottom:12px">' + [['all', 'All'], ['verified', 'Verified'], ['fav', 'Favs'], ['recent', 'Recent'], ['mine', 'Mine']].map((s) => '<button data-a="fscope" data-s="' + s[0] + '" class="' + (addCtx.scope === s[0] ? 'on' : '') + '">' + s[1] + '</button>').join('') + '</div>' +
     '<div id="fres"></div>' +
     '<div class="card hi" id="barcard"><div class="row gap12"><div class="sq cyan dark" style="width:48px;height:48px;background:var(--cyanbg2);color:var(--cyan);border-color:var(--cyan)">' + I('barcode') + '</div><div><b>Look up a barcode</b><div class="small muted" style="font-size:12px">Type the number printed under the barcode to fill in the label from Open Food Facts.</div></div></div>' +
     '<div class="row gap8" style="margin-top:12px"><input id="fbar" inputmode="numeric" placeholder="Barcode number"><button class="btn cyan" data-a="barcode">Look up</button></div>' + ext('scanBtn') + '</div>' +
@@ -789,6 +789,11 @@ let searchSeq = 0;
 async function runFoodSearch() {
   const seq = ++searchSeq;
   const q = val('fq').trim().toLowerCase();
+  if (addCtx.scope === 'verified' && !q) {
+    const rv = await GET('/api/foods/search?scope=verified&q='), bx = $('#fres'); if (!bx || seq !== searchSeq) return;
+    bx.innerHTML = rv.foods.length ? rv.foods.map(foodRow).join('') : '<p class="muted small" style="margin:6px 0 14px">No verified foods yet. When someone adds or fixes a food with a photo of its label, it shows up here with a purple check.</p>';
+    return;
+  }
   if (addCtx.scope === 'all' && !q) {     // nothing until you type; Recent, Favorites and Mine still list foods
     const box = $('#fres'); if (box) box.innerHTML = '<p class="muted small" style="margin:6px 0 14px">Type a food, a brand or a restaurant meal, like "banana", "chobani" or "big mac".</p>';
     return;
@@ -816,7 +821,8 @@ async function searchOnline(q, seq) {
 }
 const SRC = { usda: ['Everyday', 'cyan'], off: ['Packaged', 'amber'], fdc: ['Grocery', 'amber'], fs: ['Restaurant & brands', 'cyan'], custom: ['Mine', 'lime'] };
 const FOODS = {};
-const foodRow = (f) => { if (f.id) FOODS[f.id] = f; const b = null; /* source badges hidden on purpose */ return '<div class="res" data-a="' + (f.net ? 'pick-net" data-k="' + esc(f.net) : 'pick-food') + '" data-id="' + f.id + '" data-name="' + esc(f.name) + '" data-serving="' + esc(f.serving) + '" data-cal="' + f.calories + '" data-own="' + (f.owner_id && S.me && f.owner_id === S.me.id ? 1 : '') + '" style="cursor:pointer"><div class="grow"><div class="nm">' + esc(f.name) + '</div><div class="meta">' + esc(f.serving) + ' · <b>' + r0(f.calories) + ' cal</b> · ' + r0(f.protein) + 'g protein</div>' + (b || f.brand ? '<div style="margin-top:6px">' + (b ? '<span class="badge ' + b[1] + '">' + b[0] + '</span> ' : '') + (f.brand && f.brand !== 'USDA' ? '<span class="small muted">' + esc(f.brand) + '</span>' : '') + '</div>' : '') + '</div><div class="sq lime" style="width:48px;height:48px;border-radius:14px">' + I('plus') + '</div></div>'; };
+const VCHK = '<span class="vchk" title="Verified from a package photo" aria-label="Verified"><svg viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></svg></span>';
+const foodRow = (f) => { if (f.id) FOODS[f.id] = f; const b = null; /* source badges hidden on purpose */ return '<div class="res" data-a="' + (f.net ? 'pick-net" data-k="' + esc(f.net) : 'pick-food') + '" data-id="' + f.id + '" data-name="' + esc(f.name) + '" data-serving="' + esc(f.serving) + '" data-cal="' + f.calories + '" data-own="' + (S.me && (f.owner_id === S.me.id || (!f.owner_id && f.verified_by === S.me.id && f.source === 'custom')) ? 1 : '') + '" style="cursor:pointer"><div class="grow"><div class="nm">' + esc(f.name) + (+f.verified ? VCHK : '') + '</div><div class="meta">' + esc(f.serving) + ' · <b>' + r0(f.calories) + ' cal</b> · ' + r0(f.protein) + 'g protein</div>' + (b || f.brand ? '<div style="margin-top:6px">' + (b ? '<span class="badge ' + b[1] + '">' + b[0] + '</span> ' : '') + (f.brand && f.brand !== 'USDA' ? '<span class="small muted">' + esc(f.brand) + '</span>' : '') + '</div>' : '') + '</div><div class="sq lime" style="width:48px;height:48px;border-radius:14px">' + I('plus') + '</div></div>'; };
 // Grams in one serving, read from labels like "4 oz", "1 cup (240 g)", "2/3 cup (55g)", "1 lb".
 function gramsOf(label) {
   const t = String(label || '').toLowerCase(), num = (x) => { if (x.indexOf('/') > 0) { const p = x.split('/'); return (+p[0]) / (+p[1] || 1); } return parseFloat(x); };
@@ -843,7 +849,7 @@ function pickFood(el) {
   por.splice(1, 0, ['whole package', pkg || 'ask']);
   const sel = rec ? 1 : 0;     // recipes usually use the whole bag
   const facts = () => { const k = (parseFloat(val('srv')) || 0) * portionRatio(); return '<div class="facts">' + NUT.map((n) => '<div><span>' + n[1] + '</span><b>' + nfmt((f[n[0]] || 0) * k) + (n[3] === 'cal' ? '' : ' ' + n[3]) + '</b></div>').join('') + '</div>'; };
-  sheet('<div class="row between gap8" style="align-items:flex-start"><h2 class="title" style="font-size:22px">' + esc(d.name) + '</h2>' + ext('favBtn', d.id) + '</div><p class="sub" style="margin-bottom:14px">1 serving = ' + esc(d.serving) + (f.brand && f.brand !== 'USDA' ? ' · ' + esc(f.brand) : '') + '</p>' +
+  sheet('<div class="row between gap8" style="align-items:flex-start"><h2 class="title" style="font-size:22px">' + esc(d.name) + (+f.verified ? VCHK : '') + '</h2>' + ext('favBtn', d.id) + '</div><p class="sub" style="margin-bottom:14px">' + (+f.verified ? '<b class="vtxt">Verified from a package photo.</b> ' : '') + '1 serving = ' + esc(d.serving) + (f.brand && f.brand !== 'USDA' ? ' · ' + esc(f.brand) : '') + '</p>' +
     '<div class="two"><div class="field"><label>' + (rec ? 'How much did you use?' : 'How many?') + '</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div><div class="field"><label>Measured in</label><select id="srv-por" style="font-weight:700">' + por.map((p, i) => '<option value="' + (p[1] === 'ask' ? 'ask' : +p[1]) + '"' + (i === sel ? ' selected' : '') + '>' + esc(p[0]) + '</option>').join('') + '</select></div></div>' +
     '<div class="field" id="pkg-ask" hidden><label>Servings in one package</label><input id="srv-pkgn" class="inputmono" type="number" step="0.5" inputmode="decimal" placeholder="e.g. 4.5"><div class="small muted" style="margin-top:6px;line-height:1.45">It\'s at the top of the label: "about 4.5 servings per container". GymPulse remembers it for next time.</div></div>' +
     (pkg ? '<p class="small muted" style="margin:-4px 0 10px;line-height:1.45">Whole package = ' + (Math.round(pkg * 10) / 10) + ' servings' + (+f.package_servings ? '' : ' (' + fmtWeight(+f.package_g) + ' bag ÷ ' + (Math.round(gs)) + ' g per serving)') + '.</p>' : '') +
@@ -867,6 +873,7 @@ function portionRatio() {
 }
 // Correct a food from its package. Same field ids as "Create your own food", so the label photo reader fills it too.
 function fixFoodSheet(f) {
+  S.labelRead = false;
   const v = (x) => (x === null || x === undefined ? '' : esc(String(Math.round(x * 10) / 10)));
   const pkg = +f.package_servings || (gramsOf(f.serving) > 0 && +f.package_g > 0 ? Math.round(+f.package_g / gramsOf(f.serving) * 10) / 10 : '');
   sheet('<h2 class="title" style="font-size:22px">Fix this food</h2><p class="sub" style="margin-bottom:14px">Copy the numbers from your package' + (f.owner_id ? '' : '. This fixes it for everyone on your GymPulse') + '.</p>' + ext('labelBtn') +
@@ -882,6 +889,7 @@ function afterFoodAdded() {
   closePage(); go('food');
 }
 function customFoodSheet() {
+  S.labelRead = false;
   sheet('<h2 class="title" style="font-size:22px">Create your own food</h2><p class="sub" style="margin-bottom:14px">Copy these numbers from the nutrition label.</p>' + ext('labelBtn') +
     '<div class="field"><label>Name</label><input id="cf-name"></div><div class="field"><label>Serving size (like "1 cup")</label><input id="cf-serv" value="1 serving"></div>' +
     '<div class="two"><div class="field"><label>Calories</label><input id="cf-cal" class="inputmono" type="number" inputmode="decimal"></div><div class="field"><label>Protein (g)</label><input id="cf-pro" class="inputmono" type="number" inputmode="decimal"></div></div>' +
@@ -1254,8 +1262,8 @@ const actions = {
   'food-fix'(el) { const f = FOODS[el.dataset.id]; if (f) fixFoodSheet(f); },
   async 'fix-save'(el) {
     try {
-      const r = await PUT('/api/foods/' + el.dataset.id, { name: val('cf-name'), serving: val('cf-serv'), calories: val('cf-cal'), protein: val('cf-pro'), carbs: val('cf-carb'), fat: val('cf-fat'), fiber: val('cf-fib'), sugar: val('cf-sug'), sodium: val('cf-sod'), package_servings: val('cf-pkg') || null });
-      FOODS[r.food.id] = r.food; toast('Fixed. Thanks!');
+      const r = await PUT('/api/foods/' + el.dataset.id, { name: val('cf-name'), serving: val('cf-serv'), calories: val('cf-cal'), protein: val('cf-pro'), carbs: val('cf-carb'), fat: val('cf-fat'), fiber: val('cf-fib'), sugar: val('cf-sug'), sodium: val('cf-sod'), package_servings: val('cf-pkg') || null, verified: !!S.labelRead });
+      FOODS[r.food.id] = r.food; toast(S.labelRead ? 'Fixed and verified. Thanks!' : 'Fixed. Thanks!');
       pickFood({ dataset: { id: r.food.id, name: r.food.name, serving: r.food.serving, own: r.food.owner_id && S.me && r.food.owner_id === S.me.id ? 1 : '' } });
     } catch (e) { fail(e); }
   },
@@ -1284,7 +1292,7 @@ const actions = {
   async 'hist-del'(el) { if (confirm('Delete this workout from your history?')) { await DEL('/api/session/' + el.dataset.id); toast('Workout deleted.'); go('history'); } },
   async 'save-custom'() {
     try {
-      const r = await POST('/api/foods', { name: val('cf-name'), serving: val('cf-serv'), calories: val('cf-cal'), protein: val('cf-pro'), carbs: val('cf-carb'), fat: val('cf-fat'), fiber: val('cf-fib'), sugar: val('cf-sug'), sodium: val('cf-sod'), package_servings: val('cf-pkg') || null });
+      const r = await POST('/api/foods', { name: val('cf-name'), serving: val('cf-serv'), calories: val('cf-cal'), protein: val('cf-pro'), carbs: val('cf-carb'), fat: val('cf-fat'), fiber: val('cf-fib'), sugar: val('cf-sug'), sodium: val('cf-sod'), package_servings: val('cf-pkg') || null, verified: !!S.labelRead });
       FOODS[r.food.id] = r.food;
       if (addCtx.mode === 'recipe') { closeSheet(); return ext('recipeAddItem', r.food, 1); }
       await POST('/api/diary', { food_id: r.food.id, meal: addCtx.meal, servings: 1, date: S.foodDate }); closeSheet(); toast('Added to ' + addCtx.meal + '.'); afterFoodAdded();

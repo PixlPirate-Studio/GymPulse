@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS app_settings(
   value TEXT NOT NULL DEFAULT ''
 );
 """
-MIGRATIONS = (("foods", "ext_id", "TEXT"), ("foods", "portions", "TEXT DEFAULT ''"), ("foods", "package_g", "REAL"), ("foods", "package_servings", "REAL"))
+MIGRATIONS = (("foods", "ext_id", "TEXT"), ("foods", "portions", "TEXT DEFAULT ''"), ("foods", "package_g", "REAL"), ("foods", "package_servings", "REAL"),
+              ("foods", "verified", "INTEGER DEFAULT 0"), ("foods", "verified_by", "INTEGER"), ("foods", "verified_at", "INTEGER"))
 NUTS = ("calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium")
 HERE = os.path.dirname(os.path.abspath(__file__))
 UA = "GymPulse (self-hosted fitness tracker)"
@@ -491,8 +492,10 @@ def register(app, h):
                 num(b.get("carbs"), 0, 800, 0), num(b.get("fat"), 0, 500, 0), num(b.get("fiber"), 0, 300, 0),
                 num(b.get("sugar"), 0, 800, 0), num(b.get("sodium"), 0, 20000, 0),
                 num(b.get("package_servings"), 0.1, 500, None))
+        ok = bool(b.get("verified"))    # true when the numbers came from a photo of the package label
         db().execute("UPDATE foods SET name=?, serving=?, calories=?, protein=?, carbs=?, fat=?, fiber=?, sugar=?, sodium=?, "
-                     "package_servings=?, package_g=NULL, portions='' WHERE id=?", vals + (fid,))
+                     "package_servings=?, package_g=NULL, portions='', verified=?, verified_by=?, verified_at=? WHERE id=?",
+                     vals + (1 if ok else 0, g.user["id"] if ok else None, h.now() if ok else None, fid))
         db().commit()
         return jsonify({"food": one("SELECT * FROM foods WHERE id=?", (fid,))})
 

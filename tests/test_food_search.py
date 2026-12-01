@@ -187,3 +187,22 @@ def test_fix_food(app):
     assert again["calories"] == 90 and again["package_g"] is None and again["serving"] == "1 cup (85 g)"
     mine = pat.post("/api/foods", json={"name": "Mine", "calories": 10}, headers=H).get_json()["food"]
     assert c.put("/api/foods/%d" % mine["id"], json={"name": "x", "calories": 1}, headers=H).status_code == 404
+
+
+def test_verified_foods(app):
+    c = client(app); setup_admin(c)
+    pat = add_user(c, "pat")
+    c.post("/api/foods", json={"name": "Sweet potatoes plain", "calories": 80}, headers=H)
+    v = pat.post("/api/foods", json={"name": "Sweet potatoes steamable", "calories": 90, "verified": True,
+                                     "package_servings": 3}, headers=H).get_json()["food"]
+    assert v["verified"] == 1 and v["owner_id"] is None                    # shared with everyone
+    names = [f["name"] for f in c.get("/api/foods/search?q=sweet").get_json()["foods"]]
+    assert names[0] == "Sweet potatoes steamable"                          # verified foods come first
+    assert [f["id"] for f in c.get("/api/foods/search?scope=verified&q=").get_json()["foods"]] == [v["id"]]
+    assert any(f["id"] == v["id"] for f in pat.get("/api/foods/search?scope=mine&q=").get_json()["foods"])
+    # fixing by hand (no photo) clears the check
+    r = c.put("/api/foods/%d" % v["id"], json={"name": "Sweet potatoes steamable", "calories": 95}, headers=H).get_json()["food"]
+    assert r["verified"] == 0
+    r = c.put("/api/foods/%d" % v["id"], json={"name": "Sweet potatoes steamable", "calories": 90, "verified": True}, headers=H).get_json()["food"]
+    assert r["verified"] == 1
+    assert pat.delete("/api/foods/%d" % v["id"], headers=H).status_code == 404   # admin re-verified it, so pat can't delete now

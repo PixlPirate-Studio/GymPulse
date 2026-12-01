@@ -21,7 +21,8 @@ def register(app, h):
     @login_required()
     def api_food_delete(fid):
         """Delete a food you created or scanned. Past diary entries keep their numbers."""
-        f = one("SELECT id FROM foods WHERE id=? AND owner_id=?", (fid, g.user["id"]))
+        f = one("SELECT id FROM foods WHERE id=? AND (owner_id=? OR (owner_id IS NULL AND verified_by=? AND source='custom'))",
+                (fid, g.user["id"], g.user["id"]))
         if not f:
             return err("You can only delete foods you added yourself.", 404)
         db().execute("UPDATE diary SET food_id=NULL WHERE food_id=?", (fid,))

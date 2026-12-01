@@ -941,3 +941,17 @@ input.filled{border-color:var(--lime)}
 .feel button{flex:1;min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--raise);font-size:22px;cursor:pointer}
 .feel button.on{background:var(--Y);border-color:var(--Y)}
 .irow .m{display:block}
+/* verified foods */
+.vchk{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;background:var(--P2);margin-left:6px;vertical-align:-2px;flex:none}
+.vchk svg{width:13px;height:13px;fill:none;stroke:#fff;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+h2 .vchk{width:24px;height:24px;vertical-align:2px}
+h2 .vchk svg{width:17px;height:17px}
+.vtxt{color:var(--text)}
+.seg button{padding:0 6px}
+/* verified foods */
+.vchk{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:5px;background:var(--P2);margin-left:6px;vertical-align:-2px;flex:none}
+.vchk svg{width:13px;height:13px;fill:none;stroke:#fff;stroke-width:3.2;stroke-linecap:round;stroke-linejoin:round}
+h2 .vchk{width:24px;height:24px;vertical-align:2px}
+h2 .vchk svg{width:17px;height:17px}
+.vtxt{color:var(--text)}
+.seg button{padding:0 6px}

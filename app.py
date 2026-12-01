@@ -1112,13 +1112,15 @@ def create_app():
             return jsonify({"foods": res})
         where, args = ["(f.owner_id IS NULL OR f.owner_id=?)"], [uid]
         if scope == "mine":
-            where = ["f.owner_id=?"]
-            args = [uid]
+            where = ["(f.owner_id=? OR (f.owner_id IS NULL AND f.verified_by=?))"]
+            args = [uid, uid]
+        elif scope == "verified":
+            where.append("f.verified=1")
         for tok in q.split()[:5]:
             where.append("(f.name LIKE ? OR f.brand LIKE ?)")
             args += ["%" + tok + "%", "%" + tok + "%"]
         sql = ("SELECT f.* FROM foods f WHERE " + " AND ".join(where) +
-               " ORDER BY (f.owner_id IS NULL), (f.name LIKE ?) DESC, length(f.name) LIMIT 30")
+               " ORDER BY COALESCE(f.verified,0) DESC, (f.owner_id IS NULL), (f.name LIKE ?) DESC, length(f.name) LIMIT 30")
         args.append(q + "%")
         return jsonify({"foods": rows(sql, args)})
 
@@ -1141,8 +1143,10 @@ def create_app():
         cur = db().execute(
             "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,fiber,sugar,sodium,source) "
             "VALUES(?,?,?,?,?,?,?,?,?,?,?, 'custom')",
-            (g.user["id"], f["name"], f["brand"], f["serving"], f["calories"], f["protein"], f["carbs"], f["fat"],
+            (None if body().get("verified") else g.user["id"], f["name"], f["brand"], f["serving"], f["calories"], f["protein"], f["carbs"], f["fat"],
              f["fiber"], f["sugar"], f["sodium"]))
+        if body().get("verified"):     # read from a package photo: shared with everyone and marked verified
+            db().execute("UPDATE foods SET verified=1, verified_by=?, verified_at=? WHERE id=?", (g.user["id"], now(), cur.lastrowid))
         ps = num(body().get("package_servings"), 0.1, 500, None)
         if ps:
             db().execute("UPDATE foods SET package_servings=? WHERE id=?", (ps, cur.lastrowid))
