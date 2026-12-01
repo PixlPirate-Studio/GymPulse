@@ -817,16 +817,32 @@ async function searchOnline(q, seq) {
 const SRC = { usda: ['Everyday', 'cyan'], off: ['Packaged', 'amber'], fdc: ['Grocery', 'amber'], fs: ['Restaurant & brands', 'cyan'], custom: ['Mine', 'lime'] };
 const FOODS = {};
 const foodRow = (f) => { if (f.id) FOODS[f.id] = f; const b = null; /* source badges hidden on purpose */ return '<div class="res" data-a="' + (f.net ? 'pick-net" data-k="' + esc(f.net) : 'pick-food') + '" data-id="' + f.id + '" data-name="' + esc(f.name) + '" data-serving="' + esc(f.serving) + '" data-cal="' + f.calories + '" data-own="' + (f.owner_id && S.me && f.owner_id === S.me.id ? 1 : '') + '" style="cursor:pointer"><div class="grow"><div class="nm">' + esc(f.name) + '</div><div class="meta">' + esc(f.serving) + ' · <b>' + r0(f.calories) + ' cal</b> · ' + r0(f.protein) + 'g protein</div>' + (b || f.brand ? '<div style="margin-top:6px">' + (b ? '<span class="badge ' + b[1] + '">' + b[0] + '</span> ' : '') + (f.brand && f.brand !== 'USDA' ? '<span class="small muted">' + esc(f.brand) + '</span>' : '') + '</div>' : '') + '</div><div class="sq lime" style="width:48px;height:48px;border-radius:14px">' + I('plus') + '</div></div>'; };
+// Grams in one serving, read from labels like "4 oz", "1 cup (240 g)", "2/3 cup (55g)", "1 lb".
+function gramsOf(label) {
+  const t = String(label || '').toLowerCase(), num = (x) => { if (x.indexOf('/') > 0) { const p = x.split('/'); return (+p[0]) / (+p[1] || 1); } return parseFloat(x); };
+  let m = t.match(/([\d.\/]+)\s*g(?:rams?)?\b(?!al)/); if (m) return num(m[1]) || 0;
+  m = t.match(/([\d.\/]+)\s*oz\b/); if (m && !/fl\.?\s*oz/.test(t)) return num(m[1]) * 28.3495 || 0;
+  m = t.match(/([\d.\/]+)\s*(?:lb|lbs|pound)s?\b/); if (m) return num(m[1]) * 453.592 || 0;
+  m = t.match(/([\d.\/]+)\s*kg\b/); if (m) return num(m[1]) * 1000 || 0;
+  return 0;
+}
+const fmtWeight = (g) => g >= 453.592 * 0.95 ? (Math.round(g / 453.592 * 100) / 100) + ' lb' : (Math.round(g / 28.3495 * 10) / 10) + ' oz';
 function pickFood(el) {
   const d = el.dataset;
   const f = FOODS[d.id] || {};
   let por = f.portions || [];
   if (typeof por === 'string') { try { por = JSON.parse(por || '[]'); } catch (e) { por = []; } }
   por = [[d.serving, 1]].concat((por || []).filter((p) => p && p[0] && +p[1] > 0));
+  const gs = gramsOf(d.serving), rec = addCtx.mode === 'recipe';
+  if (gs > 0) {     // let people enter a weight straight from the package
+    por = por.filter((p) => !/^(100 g|1 oz \(28 g\))$/.test(p[0]));
+    por.push(['ounces (oz)', 28.3495 / gs], ['pounds (lb)', 453.592 / gs], ['grams (g)', 1 / gs]);
+  }
   const facts = () => { const k = (parseFloat(val('srv')) || 0) * portionRatio(); return '<div class="facts">' + NUT.map((n) => '<div><span>' + n[1] + '</span><b>' + nfmt((f[n[0]] || 0) * k) + (n[3] === 'cal' ? '' : ' ' + n[3]) + '</b></div>').join('') + '</div>'; };
   sheet('<div class="row between gap8" style="align-items:flex-start"><h2 class="title" style="font-size:22px">' + esc(d.name) + '</h2>' + ext('favBtn', d.id) + '</div><p class="sub" style="margin-bottom:14px">1 serving = ' + esc(d.serving) + (f.brand && f.brand !== 'USDA' ? ' · ' + esc(f.brand) : '') + '</p>' +
-    (por.length > 1 ? '<div class="two"><div class="field"><label>How many?</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div><div class="field"><label>Serving size</label><select id="srv-por" style="font-weight:700">' + por.map((p, i) => '<option value="' + (+p[1]) + '"' + (i ? '' : ' selected') + '>' + esc(p[0]) + '</option>').join('') + '</select></div></div>' :
-      '<div class="field"><label>How many servings?</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div>') + '<div id="srv-facts"></div>' +
+    (rec ? '<p class="small muted" style="margin:-6px 0 12px;line-height:1.5">' + (gs > 0 ? 'Used a whole package? Pick pounds or ounces and type the weight from the package, like 1 lb.' : 'Enter how much of this went into the whole recipe. Nutrition is added up, then split by the recipe\'s number of servings.') + '</p>' : '') +
+    (por.length > 1 ? '<div class="two"><div class="field"><label>' + (rec ? 'How much did you use?' : 'How many?') + '</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div><div class="field"><label>Measured in</label><select id="srv-por" style="font-weight:700">' + por.map((p, i) => '<option value="' + (+p[1]) + '"' + (i ? '' : ' selected') + '>' + esc(p[0]) + '</option>').join('') + '</select></div></div>' :
+      '<div class="field"><label>' + (rec ? 'How many servings did you use?' : 'How many servings?') + '</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div>') + '<div id="srv-facts"></div>' +
     '<button class="btn block" data-a="confirm-food" data-id="' + d.id + '">' + (addCtx.mode === 'recipe' ? 'Add to recipe' : 'Add to ' + esc(addCtx.meal)) + '</button>' +
     (d.own ? '<button class="btn danger block" style="margin-top:10px" data-a="food-del" data-id="' + d.id + '">Delete this food</button>' : ''));
   const upd = () => { const b = $('#srv-facts'); if (b) b.innerHTML = facts(); };
@@ -1374,7 +1390,7 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
-window.GP = { avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
+window.GP = { gramsOf, fmtWeight, avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
 (function () {

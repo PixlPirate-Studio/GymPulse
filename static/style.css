@@ -940,3 +940,4 @@ input.filled{border-color:var(--lime)}
 .feel{display:flex;gap:8px;margin-top:12px}
 .feel button{flex:1;min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--raise);font-size:22px;cursor:pointer}
 .feel button.on{background:var(--Y);border-color:var(--Y)}
+.irow .m{display:block}
