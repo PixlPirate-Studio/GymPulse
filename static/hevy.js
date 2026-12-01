@@ -125,7 +125,7 @@ function compareCard(c) {
       '<div class="cbar"><span>You</span><i><i class="me" style="width:' + (a / mx * 100) + '%"></i></i><em>' + (a ? r0(a).toLocaleString() + ' ' + unit : '—') + '</em></div>' +
       '<div class="cbar"><span>' + esc(fr.name.split(' ')[0]) + '</span><i><i style="width:' + (b / mx * 100) + '%"></i></i><em>' + (b ? r0(b).toLocaleString() + ' ' + unit : '—') + '</em></div></div>';
   };
-  return '<div class="vs"><div class="' + (lead === 'me' ? 'win' : '') + '">' + avatar(me.name, S.me.role) + '<b>You</b>' + (lead === 'me' ? '<span class="strong">Stronger</span>' : '') + '</div><span class="vsb">VS</span><div class="' + (lead === 'friend' ? 'win' : '') + '">' + avatar(fr.name) + '<b>' + esc(fr.name) + '</b>' + (lead === 'friend' ? '<span class="strong">Stronger</span>' : '') + '</div></div>' +
+  return '<div class="vs"><div class="' + (lead === 'me' ? 'win' : '') + '">' + avatar(me.name, S.me.role, S.me.id) + '<b>You</b>' + (lead === 'me' ? '<span class="strong">Stronger</span>' : '') + '</div><span class="vsb">VS</span><div class="' + (lead === 'friend' ? 'win' : '') + '">' + avatar(fr.name, '', EX.friend) + '<b>' + esc(fr.name) + '</b>' + (lead === 'friend' ? '<span class="strong">Stronger</span>' : '') + '</div></div>' +
     '<div class="card">' + bar('Est. 1-rep max', me.e1rm, fr.e1rm, 'lb') + bar('Heaviest weight', me.heaviest, fr.heaviest, 'lb') + bar('Best set (lb × reps)', me.best_set, fr.best_set, 'lb') + bar('Most reps in a set', me.most_reps, fr.most_reps, 'reps') + '</div>' +
     (c.shared.length > 1 ? '<div class="lbl" style="margin:14px 4px 10px">You both do</div>' + chips(c.shared.map((n) => [n, esc(n)]), c.name, 'ex-cmp-name') : '');
 }
@@ -200,7 +200,7 @@ async function pageFriend() {
   const p = await GET('/api/friends/' + FP + '/profile');
   let h = head('close-page', p.me ? 'Your profile' : 'Friend', esc(p.name), '');
   const hrs = p.weeks[p.weeks.length - 1].minutes / 60;
-  h += '<div class="prof">' + avatar(p.name, p.role).replace('class="av', 'class="av big') + '<div class="pstats"><div><b>' + p.workouts + '</b><span>workouts</span></div><div><b>' + p.streak + '</b><span>day streak</span></div><div><b>' + p.weeks[p.weeks.length - 1].workouts + '</b><span>this week</span></div></div></div>';
+  h += '<div class="prof">' + avatar(p.name, p.role, FP).replace('class="av', 'class="av big') + '<div class="pstats"><div><b>' + p.workouts + '</b><span>workouts</span></div><div><b>' + p.streak + '</b><span>day streak</span></div><div><b>' + p.weeks[p.weeks.length - 1].workouts + '</b><span>this week</span></div></div></div>';
   const mx = Math.max(60, ...p.weeks.map((w) => w.minutes));
   h += '<div class="card"><div class="bignum">' + (hrs >= 1 ? hrs.toFixed(1) + '<small> hours</small>' : p.weeks[p.weeks.length - 1].minutes + '<small> min</small>') + '</div><div class="small muted">in the gym this week</div>' +
     '<div class="wkbars">' + p.weeks.map((w, i) => '<div><i style="height:' + Math.max(3, w.minutes / mx * 90) + 'px"' + (w.minutes ? '' : ' class="z"') + '></i>' + (i % 3 === 0 || i === p.weeks.length - 1 ? '<span>' + day(w.week) + '</span>' : '<span></span>') + '</div>').join('') + '</div><p class="small muted" style="font-size:12px">Hours per week, last 12 weeks</p></div>';
@@ -277,8 +277,9 @@ async function pageDay() {
   h += '<div class="card"><h3>Workout</h3>';
   if (d.sessions.length) {
     h += d.sessions.map((s) => '<div class="row between" style="margin:2px 0 4px"><b>' + esc(s.plan || 'Workout') + '</b><span class="small muted">' + s.minutes + ' min · ' + new Date(s.started_at * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) + '</span></div>' +
+      '<div class="row gap8" style="margin:6px 0 8px"><button class="btn alt sm" data-a="repeat-workout" data-id="' + s.id + '">Do it again</button><button class="btn alt sm" data-a="share-session" data-id="' + s.id + '" data-date="' + DAY + '">' + I('share') + ' Share</button></div>' +
       s.exercises.map((e) => '<button class="dex mrow" ' + (e.kind === 'sets' ? 'data-a="ex-stats" data-name="' + esc(e.name) + '"' : 'disabled') + '><span class="grow"><b>' + esc(e.name) + '</b><span>' +
-        (e.kind === 'sets' ? (e.sets.length ? e.sets.map((x) => (x.weight_lb ? lbs(x.weight_lb) + '×' : '') + x.reps + (x.is_pr ? '★' : '')).join(' · ') : e.sets_done + ' of ' + e.sets_total + ' sets') : Math.round(e.seconds / 60) + ' min') + '</span></span>' + (e.kind === 'sets' ? I('next', 'go') : '') + '</button>').join('')).join('<div class="hr"></div>');
+        (e.kind === 'sets' ? (e.sets.length ? e.sets.map((x) => (x.kind ? x.kind.toUpperCase() + ' ' : '') + (x.weight_lb ? lbs(x.weight_lb) + '×' : '') + x.reps + (x.rpe ? ' @' + x.rpe : '') + (x.is_pr ? '★' : '')).join(' · ') : e.sets_done + ' of ' + e.sets_total + ' sets') : Math.round(e.seconds / 60) + ' min') + '</span></span>' + (e.kind === 'sets' ? I('next', 'go') : '') + '</button>').join('')).join('<div class="hr"></div>');
   } else if (sched === 'rest') h += '<p class="muted">Rest day on your schedule.</p>';
   else if (sched) h += '<p class="muted">' + (future ? 'Planned: ' : 'Scheduled but not done: ') + '<b class="soft">' + esc(sched) + '</b></p>';
   else h += '<p class="muted">' + (future ? 'Nothing planned yet. Set up your week on Train.' : 'No workout logged.') + '</p>';

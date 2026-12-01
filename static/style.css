@@ -902,3 +902,41 @@ input.filled{border-color:var(--lime)}
 .sq[data-a$="-del"],.sq[data-a$="-x"],.sq[aria-label^="Delete"],.sq[aria-label^="Remove"]{background:var(--red)!important;color:#fff!important;border:0!important}
 .sq[data-a$="-del"] .ic,.sq[data-a$="-x"] .ic{stroke:#fff}
 .linkbtn[data-a$="-del"],.linkbtn[data-a$="-del2"],.linkbtn[data-a="rd-photo-x"],a[data-a$="-del"]{color:var(--red)!important}
+/* set type + effort row */
+.setkind{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:stretch}
+.setkind .seg{flex:1 1 100%}
+.setkind .seg button{min-height:38px;font-size:12px;padding:0 4px}
+.setkind select{flex:1 1 100%;width:100%;min-height:38px;padding:0 8px;font-size:13px;font-weight:700;border-radius:12px}
+.logchip em{font-style:normal;font-weight:800;opacity:.75}
+/* profile photos */
+.av img,.me-av img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+.av:has(img),.me-av:has(img){overflow:hidden}
+.prof .me-av{position:relative;overflow:visible}
+.prof .me-av img{border-radius:50%}
+.avcam{position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--Y);color:#000;display:grid;place-items:center;border:2px solid var(--bg)}
+.avcam .ic{width:14px;height:14px}
+/* workout folders */
+.fldr{display:flex;align-items:center;gap:10px;width:100%;background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px 16px;margin:12px 0 10px;color:var(--text);font:inherit;cursor:pointer;text-align:left}
+.fldr b{flex:1;font-size:16px}
+.fldr span{font-weight:800;color:var(--muted);font-size:13px}
+.fldr .chev{transform:rotate(90deg);transition:transform .2s}
+.fldr.shut .chev{transform:none}
+.fldin{padding-left:10px;border-left:3px solid var(--P2);margin-left:6px}
+/* comments */
+.cmt{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.cmt:first-child{border-top:0}
+.cmt .av{width:32px;height:32px;font-size:13px}
+.cmt p{margin:2px 0 0;line-height:1.45;word-break:break-word}
+.rx.cbtn{display:inline-flex;align-items:center;gap:4px}
+.rx.cbtn .ic{width:15px;height:15px}
+/* muscles this week */
+.mwbars{margin-top:10px}
+.mwrow{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:13px}
+.mwrow span{width:84px;font-weight:700}
+.mwrow i{flex:1;height:10px;border-radius:5px;background:var(--raise);overflow:hidden;display:block}
+.mwrow i i{height:100%;background:var(--Y);border-radius:5px}
+.mwrow em{width:54px;text-align:right;font-style:normal;font-family:var(--mono);font-weight:700}
+/* rest day check-in */
+.feel{display:flex;gap:8px;margin-top:12px}
+.feel button{flex:1;min-height:48px;border-radius:14px;border:1px solid var(--line);background:var(--raise);font-size:22px;cursor:pointer}
+.feel button.on{background:var(--Y);border-color:var(--Y)}

@@ -1,0 +1,92 @@
+import io
+import os
+import sys
+
+os.environ["GYMPULSE_NO_THREADS"] = "1"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from test_app import app, client, setup_admin, add_user, H  # noqa: F401,E402
+from test_insights import befriend  # noqa: E402
+import datetime as dt  # noqa: E402
+
+
+def sync(c, cid, date, sets, name="Bench Press", category="Chest"):
+    t = int(dt.datetime.fromisoformat(date + "T18:00:00").timestamp())
+    p = {"cid": cid, "plan": "Push", "date": date, "started_at": t, "ended_at": t + 1800,
+         "exercises": [{"cid": cid + "e", "name": name, "kind": "sets", "category": category, "sets_total": len(sets),
+                        "sets_done": len(sets), "reps": "8-10", "sets": [dict(s, set_no=i + 1) for i, s in enumerate(sets)]}]}
+    r = c.post("/api/sync/workout", json=p, headers=H)
+    assert r.status_code == 200
+    return r.get_json()
+
+
+def test_set_types_rpe_and_warmups_never_records(app):
+    c = client(app); setup_admin(c)
+    sync(c, "a", "2026-03-02", [{"weight_lb": 100, "reps": 8}])
+    s = sync(c, "b", "2026-03-04", [{"weight_lb": 200, "reps": 10, "kind": "w"}, {"weight_lb": 105, "reps": 8, "rpe": 8.5},
+                                    {"weight_lb": 90, "reps": 12, "kind": "d"}, {"weight_lb": 1, "reps": 1, "kind": "zzz"}])
+    sets = c.get("/api/day?date=2026-03-04").get_json()["sessions"][0]["exercises"][0]["sets"]
+    assert [x["kind"] for x in sets] == ["w", "", "d", ""] and sets[1]["rpe"] == 8.5
+    assert [x["is_pr"] for x in sets[:2]] == [0, 1]                  # the heavy warm-up isn't a record
+    st = c.get("/api/exercise-stats?name=bench press").get_json()
+    assert st["records"]["heaviest"]["value"] == 105                 # warm-ups left out of stats
+
+
+def test_muscle_week_and_repeat(app):
+    c = client(app); setup_admin(c)
+    today = dt.date.today().isoformat()
+    sync(c, "a", today, [{"weight_lb": 50, "reps": 10, "kind": "w"}, {"weight_lb": 100, "reps": 8}, {"weight_lb": 100, "reps": 8}])
+    r = c.get("/api/muscle-week?days=7&today=" + today).get_json()
+    assert r["exercises"] == [{"name": "Bench Press", "category": "Chest", "sets": 2}]
+    sid = c.get("/api/day?date=" + today).get_json()["sessions"][0]["id"]
+    rp = c.get("/api/session/%d/repeat" % sid).get_json()
+    assert rp["plan"] == "Push" and rp["exercises"][0]["name"] == "Bench Press" and rp["exercises"][0]["sets_total"] == 3
+    pat = add_user(c, "pat")
+    assert pat.get("/api/session/%d/repeat" % sid).status_code == 404
+
+
+def test_comments(app):
+    c = client(app); setup_admin(c)
+    pat = add_user(c, "pat")
+    lee = add_user(c, "lee")
+    befriend(c, pat, "pat")
+    sync(c, "a", "2026-03-02", [{"weight_lb": 100, "reps": 8}])
+    ev = pat.get("/api/feed").get_json()["events"][0]
+    r = pat.post("/api/feed/%d/comments" % ev["id"], json={"text": "Strong!"}, headers=H).get_json()
+    assert r["comments"][0]["text"] == "Strong!" and r["owner_id"] == ev["user_id"]
+    assert lee.post("/api/feed/%d/comments" % ev["id"], json={"text": "hi"}, headers=H).status_code == 404   # not a friend
+    assert pat.post("/api/feed/%d/comments" % ev["id"], json={"text": "  "}, headers=H).status_code == 400
+    assert c.get("/api/feed").get_json()["events"][0]["comments"] == 1
+    assert any(n["kind"] == "comment" for n in c.get("/api/notifications").get_json()["items"])
+    cid = r["comments"][0]["id"]
+    assert lee.delete("/api/comments/%d" % cid, headers=H).status_code == 404
+    assert c.delete("/api/comments/%d" % cid, headers=H).get_json()["comments"] == []   # post owner can remove
+
+
+def test_folders_and_checkin(app):
+    c = client(app); setup_admin(c)
+    c.post("/api/plans", json={"name": "Push", "copy_from": ""}, headers=H)
+    assert c.put("/api/plan-folders", json={"plan": "Push", "folder": "PPL"}, headers=H).get_json()["folders"] == {"Push": "PPL"}
+    assert c.put("/api/plan-folders", json={"plan": "Nope", "folder": "PPL"}, headers=H).status_code == 404
+    c.put("/api/plans", json={"old": "Push", "new": "Push A"}, headers=H)
+    assert c.get("/api/plan-folders").get_json()["folders"] == {"Push A": "PPL"}   # folder follows a rename
+    assert c.put("/api/plan-folders", json={"plan": "Push A", "folder": ""}, headers=H).get_json()["folders"] == {}
+    r = c.put("/api/checkin", json={"date": "2026-03-02", "feel": 4}, headers=H).get_json()
+    assert r["checkin"]["feel"] == 4
+    assert c.put("/api/checkin", json={"date": "2026-03-02", "feel": 0}, headers=H).status_code == 400
+
+
+def test_avatars(app):
+    from PIL import Image
+    c = client(app); setup_admin(c)
+    pat = add_user(c, "pat")
+    buf = io.BytesIO(); Image.new("RGB", (900, 600), "purple").save(buf, "JPEG")
+    r = c.post("/api/me/avatar", data={"photo": (io.BytesIO(buf.getvalue()), "me.jpg")}, headers=H, content_type="multipart/form-data")
+    assert r.status_code == 200
+    me = c.get("/api/me").get_json()["user"]["id"]
+    assert str(me) in pat.get("/api/avatars").get_json()["avatars"]
+    img = Image.open(io.BytesIO(pat.get("/api/avatar/%d" % me).data))
+    assert img.size == (400, 400)
+    bad = c.post("/api/me/avatar", data={"photo": (io.BytesIO(b"nope"), "x.jpg")}, headers=H, content_type="multipart/form-data")
+    assert bad.status_code == 400
+    c.delete("/api/me/avatar", headers=H)
+    assert pat.get("/api/avatar/%d" % me).status_code == 404

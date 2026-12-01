@@ -50,7 +50,8 @@ def register(app, h):
     def exercise_sets(uid, name, since=None):
         q = ("SELECT s.id AS sid, s.date, l.set_no, l.weight_lb, l.reps, l.is_pr FROM set_logs l "
              "JOIN session_exercises e ON e.id=l.session_exercise_id JOIN sessions s ON s.id=e.session_id "
-             "WHERE s.user_id=? AND s.ended_at IS NOT NULL AND LOWER(e.name)=LOWER(?) AND (l.weight_lb>0 OR l.reps>0)")
+             "WHERE s.user_id=? AND s.ended_at IS NOT NULL AND LOWER(e.name)=LOWER(?) AND (l.weight_lb>0 OR l.reps>0) "
+             "AND COALESCE(l.kind,'')<>'w'")
         args = [uid, name]
         if since:
             q += " AND s.date>=?"
@@ -303,11 +304,11 @@ def register(app, h):
             for e in rows("SELECT * FROM session_exercises WHERE session_id=? ORDER BY id", (s["id"],)):
                 if not (e["completed"] or e["sets_done"]):
                     continue
-                sets = rows("SELECT set_no, weight_lb, reps, is_pr FROM set_logs WHERE session_exercise_id=? ORDER BY set_no", (e["id"],))
+                sets = rows("SELECT set_no, weight_lb, reps, is_pr, COALESCE(kind,'') AS kind, COALESCE(rpe,0) AS rpe FROM set_logs WHERE session_exercise_id=? ORDER BY set_no", (e["id"],))
                 exs.append({"name": e["name"], "kind": e["kind"], "sets_done": e["sets_done"], "sets_total": e["sets_total"],
                             "seconds": e["seconds"], "sets": sets})
             if exs:
-                sessions.append({"plan": s["plan"], "minutes": round((s["duration_sec"] or 0) / 60), "exercises": exs,
+                sessions.append({"id": s["id"], "date": s["date"], "plan": s["plan"], "minutes": round((s["duration_sec"] or 0) / 60), "exercises": exs,
                                  "started_at": s["started_at"]})
         food = rows("SELECT meal, name, calories, protein, carbs, fat FROM diary WHERE user_id=? AND date=? ORDER BY id", (uid, d))
         meals = {}

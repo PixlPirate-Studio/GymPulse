@@ -349,5 +349,21 @@
   }
   function muscleNames(slug) { return C[slug] ? { main: labels(C[slug].pm), help: labels(C[slug].sm) } : { main: [], help: [] }; }
 
-  window.GPAnim = { has: function (s) { return !!C[s]; }, slugs: function () { return Object.keys(C); }, fig: fig, thumb: thumb, stage: stage, map: map, pills: pills, groups: groups, muscles: muscleNames, order: GORDER };
+  // Whole-week map: each muscle shaded by how many sets it got (counts = { chest: 9, quads: 4, ... }).
+  function weekMap(counts) {
+    var top = 0; Object.keys(counts).forEach(function (k) { if (counts[k] > top) top = counts[k]; });
+    var one = function (view) {
+      var s = '<svg viewBox="0 0 120 250" width="104" height="217" role="img" aria-label="' + (view === 'front' ? 'Front' : 'Back') + ' of the body, shaded by sets this week">' + BODY;
+      Object.keys(REG[view]).forEach(function (k) {
+        var n = counts[k] || 0; if (!n) return;
+        var lvl = n >= 10 ? 1 : n >= 6 ? 0.8 : n >= 3 ? 0.6 : 0.4;
+        s += '<g class="mpri" style="opacity:' + lvl + '">' + REG[view][k] + '</g>';
+      });
+      return s + '</svg>';
+    };
+    return '<div class="mapbox"><div class="mapcol">' + one('front') + '<span>Front</span></div><div class="mapcol">' + one('back') + '<span>Back</span></div></div>';
+  }
+  function raw(slug) { return C[slug] ? { pm: (C[slug].pm || []).slice(), sm: (C[slug].sm || []).slice() } : null; }
+
+  window.GPAnim = { weekMap: weekMap, raw: raw, label: function (k) { return LABEL[k] || k; }, has: function (s) { return !!C[s]; }, slugs: function () { return Object.keys(C); }, fig: fig, thumb: thumb, stage: stage, map: map, pills: pills, groups: groups, muscles: muscleNames, order: GORDER };
 })();

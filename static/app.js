@@ -26,6 +26,9 @@ const P = {
   check: 'M5 13l4 4L19 7',
   back: 'M15 19l-7-7 7-7',
   next: 'M9 5l7 7-7 7',
+  folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z',
+  chat: 'M4 5h16v11H9l-5 4z',
+  share: 'M12 3v12M7 8l5-5 5 5M5 13v6h14v-6',
   plus: 'M12 5v14M5 12h14',
   speaker: 'M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z',
   bell: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9',
@@ -161,7 +164,9 @@ const backBtn = () => '<button class="sq" data-a="close-page" aria-label="Back">
 function isStandalone() { return window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches; }
 function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
 // Circle color shows the role: admins dark purple, everyone else purple.
-const avatar = (name, role) => '<div class="av' + (role === 'admin' ? ' adm' : '') + '">' + esc(name[0].toUpperCase()) + '</div>';
+const avImg = (uid) => { const v = uid && S.avatars && S.avatars[uid]; return v ? '<img src="/api/avatar/' + uid + '?v=' + v + '" alt="" loading="lazy">' : ''; };
+const avatar = (name, role, uid) => '<div class="av' + (role === 'admin' ? ' adm' : '') + '">' + (avImg(uid) || esc(((name || '?')[0] || '?').toUpperCase())) + '</div>';
+async function loadAvatars() { try { S.avatars = (await GET('/api/avatars', { quiet: true })).avatars || {}; } catch (e) { S.avatars = S.avatars || {}; } }
 
 // ---------- boot / login ----------
 async function boot() {
@@ -172,7 +177,7 @@ async function boot() {
   if (!me.needs_setup && !me.user && invite && window.GPX && window.GPX.invite) return window.GPX.invite(invite);
   if (me.needs_setup) return renderAuth(true);
   if (!me.user) return renderAuth(false);
-  S.me = me.user; S.doc = loadDoc();
+  S.me = me.user; S.doc = loadDoc(); loadAvatars();
   buildNav();
   refreshPushState(); flushOutbox(); pollNotes(); paintBanner();
   if (S.doc && S.doc.dirty) syncSoon();
@@ -337,7 +342,7 @@ function syncSoon() { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, 7
 function docPayload() {
   const d = S.doc;
   return { cid: d.cid, session_id: d.session_id, plan: d.plan, date: d.date, started_at: d.started_at, ended_at: d.ended_at || null, paused_sec: d.paused_sec || 0,
-    exercises: d.exercises.map((e) => ({ cid: e.cid, id: e.serverId, routine_id: e.routine_id, name: e.name, kind: e.kind, sets_total: e.sets_total, sets_done: e.sets_done, completed: !!e.completed, category: e.category, note: e.note, reps: e.reps, seconds: e.seconds, sets: (e.logs || []).map((l) => ({ set_no: l.set_no, weight_lb: l.weight_lb, reps: l.reps })) })) };
+    exercises: d.exercises.map((e) => ({ cid: e.cid, id: e.serverId, routine_id: e.routine_id, name: e.name, kind: e.kind, sets_total: e.sets_total, sets_done: e.sets_done, completed: !!e.completed, category: e.category, note: e.note, reps: e.reps, seconds: e.seconds, sets: (e.logs || []).map((l) => ({ set_no: l.set_no, weight_lb: l.weight_lb, reps: l.reps, kind: l.kind || '', rpe: l.rpe || 0 })) })) };
 }
 async function syncNow() {
   const d = S.doc;
@@ -416,6 +421,8 @@ function lastLine(e) {
   const l = e.last; if (!l || !l.sets || !l.sets.length) return '';
   return '<div class="lastt">Last time' + (l.date ? ' (' + fmtDate(l.date) + ')' : '') + ': ' + l.sets.map((x) => (x.weight_lb ? lbs(x.weight_lb) + ' lb' : 'body') + ' × ' + x.reps).join(' · ') + '</div>';
 }
+const SET_KINDS = [['', 'Normal'], ['w', 'Warm-up'], ['d', 'Drop'], ['f', 'Failure']];
+const KIND_TAG = { w: 'W', d: 'D', f: 'F' };
 function setLogBlock(e) {
   const next = Math.min(e.sets_total, e.sets_done + 1), logs = e.logs || [];
   const prevLog = logs.find((l) => l.set_no === next) || logs.find((l) => l.set_no === e.sets_done) || {};
@@ -424,9 +431,11 @@ function setLogBlock(e) {
   const w = prevLog.weight_lb != null ? prevLog.weight_lb : sug ? sug.weight_lb : (lastSet.weight_lb || ''), r = prevLog.reps != null ? prevLog.reps : (lastSet.reps || '');
   let h = '<div class="logbox"><div class="eyebrow" style="font-size:10px">Set ' + next + ' · what did you lift?</div><div class="row gap8" style="margin-top:6px">' +
     '<div class="field" style="margin:0;flex:1"><label>Weight (lb) <button class="platelink" data-a="plates" data-from="lw">Plates</button></label><input id="lw" class="inputmono" type="number" inputmode="decimal" step="0.5" min="0" placeholder="0" value="' + esc(w === 0 ? '' : w) + '"></div>' +
-    '<div class="field" style="margin:0;flex:1"><label>Reps</label><input id="lr" class="inputmono" type="number" inputmode="numeric" min="0" placeholder="0" value="' + esc(r === 0 ? '' : r) + '"></div></div>' + lastLine(e) +
+    '<div class="field" style="margin:0;flex:1"><label>Reps</label><input id="lr" class="inputmono" type="number" inputmode="numeric" min="0" placeholder="0" value="' + esc(r === 0 ? '' : r) + '"></div></div>' +
+    '<div class="setkind"><div class="seg sm">' + SET_KINDS.map((k) => '<button data-a="set-kind" data-k="' + k[0] + '" class="' + ((S.setKind || '') === k[0] ? 'on' : '') + '">' + k[1] + '</button>').join('') + '</div>' +
+    '<select id="lrpe" aria-label="How hard was it (RPE)"><option value="">How hard was it? (optional)</option>' + [6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((v) => '<option value="' + v + '">' + v + (v === 10 ? ' · all-out' : v === 6 ? ' · easy' : v === 8 ? ' · 2 reps left' : '') + '</option>').join('') + '</select></div>' + lastLine(e) +
     (sug ? '<div class="goup">' + IF(FLAME) + '<span>You hit every rep the last 2 times at ' + lbs(sug.from) + ' lb. <b>Try ' + lbs(sug.weight_lb) + ' lb today.</b> If you can\'t get ' + (sug.reps || 'all your') + ' reps, go back down.</span></div>' : '');
-  if (logs.length) h += '<div class="loglist">' + logs.slice().sort((a, b) => a.set_no - b.set_no).map((l) => '<span class="logchip' + (l.pr ? ' pr' : '') + '">' + (l.pr ? '★ ' : '') + 'Set ' + l.set_no + ': ' + (l.weight_lb ? lbs(l.weight_lb) + ' lb × ' : '') + l.reps + '</span>').join('') + '</div>';
+  if (logs.length) h += '<div class="loglist">' + logs.slice().sort((a, b) => a.set_no - b.set_no).map((l) => '<span class="logchip' + (l.pr ? ' pr' : '') + '">' + (l.pr ? '★ ' : '') + (KIND_TAG[l.kind] ? '<em>' + KIND_TAG[l.kind] + '</em> ' : '') + 'Set ' + l.set_no + ': ' + (l.weight_lb ? lbs(l.weight_lb) + ' lb × ' : '') + l.reps + (l.rpe ? ' @' + l.rpe : '') + '</span>').join('') + '</div>';
   return h + (slugFor(e.name) ? '' : '<button class="howto" data-a="howto" data-name="' + esc(e.name) + '">How to do this</button>') + '</div>';
 }
 
@@ -440,7 +449,7 @@ async function viewToday() {
     const first = (S.me.display_name || S.me.name || S.me.username || '').split(' ')[0];
     const now = new Date(), hr = now.getHours(), greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     const dateEb = now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
-    h += pageHead(esc(dateEb), greet + ',<br>' + esc(first), bell() + themeBtn() + '<button class="me-av" data-a="tab" data-t="me" aria-label="Me">' + esc((first[0] || '?').toUpperCase()) + '</button>');
+    h += pageHead(esc(dateEb), greet + ',<br>' + esc(first), bell() + themeBtn() + '<button class="me-av" data-a="tab" data-t="me" aria-label="Me">' + (avImg(S.me.id) || esc((first[0] || '?').toUpperCase())) + '</button>');
     if (S.doc && S.doc.ended_at) h += '<div class="card hi tight small">Your last workout is saved on this phone and will upload as soon as you are online.</div>';
     if (isIOS() && !isStandalone()) h += '<div class="card hi tight"><b>Install ' + brand() + ' on your iPhone</b><div class="small muted" style="margin-top:4px">Tap the Share button in Safari, then "Add to Home Screen". It opens full screen and can buzz you when a rest is over.</div></div>';
     // week strip
@@ -456,7 +465,7 @@ async function viewToday() {
     h += '<div id="rest-slot">' + (timer ? timerPanel() : '') + '</div>';
     const restDay = todayPlan() === 'rest' && pickedToday() === null;
     if (restDay) {
-      h += '<div class="wk rest"><div class="eyebrow">Today</div><h2>Rest day</h2><div class="s">Muscles grow while you rest. A walk or some stretching is a great bonus.</div><button class="btn alt sm" data-a="rest-anyway" style="margin-top:14px">Work out anyway</button></div>';
+      h += '<div class="wk rest"><div class="eyebrow">Today</div><h2>Rest day</h2><div class="s">Muscles grow while you rest. A walk or some stretching is a great bonus.</div><button class="btn alt sm" data-a="rest-anyway" style="margin-top:14px">Work out anyway</button></div>' + ext('restCheckin');
     } else if (list.length) {
       const gs = []; list.forEach((r) => { const sl = slugFor(r.name); if (sl) window.GPAnim.groups(sl).forEach((g) => { if (gs.indexOf(g) < 0) gs.push(g); }); });
       const gsorted = (window.GPAnim ? window.GPAnim.order : gs).filter((g) => gs.indexOf(g) >= 0);
@@ -610,10 +619,17 @@ async function viewTrain() {
   h += '<button class="btn alt block" data-a="train-build" style="margin-top:10px;min-height:48px;font-size:15px">Just save it as my workout</button>';
   h += '<div class="lbl" style="margin:26px 0 10px">Quick start</div><button class="qs" data-a="start-empty"' + (S.session ? ' disabled' : '') + '>' + I('plus') + ' Start an empty workout</button>';
   h += '<div class="row between" style="margin:22px 0 10px"><div class="lbl" style="margin:0">My routines (' + S.plans.length + ')</div><button class="btn alt sm" data-a="plan-new">' + I('plus') + ' New routine</button></div>';
-  h += S.plans.map((n) => { const list = S.routine.filter((r) => r.plan === n);
+  try { S.folders = (await GET('/api/plan-folders', { quiet: true })).folders || {}; } catch (e) { S.folders = S.folders || {}; }
+  const fnames = []; S.plans.forEach((n) => { const f = S.folders[n]; if (f && fnames.indexOf(f) < 0) fnames.push(f); });
+  let closed = {}; try { closed = JSON.parse(localStorage.getItem('gp_folders_closed') || '{}'); } catch (e) {}
+  const rtcard = (n) => { const list = S.routine.filter((r) => r.plan === n);
     return '<div class="rtcard"><div class="row between gap8"><b>' + esc(n) + '</b><button class="sq" style="width:40px;height:40px" data-a="plan-edit" data-p="' + esc(n) + '" aria-label="Edit routine">' + I('dots') + '</button></div>' +
       '<p class="rtx">' + (list.length ? esc(list.map((r) => r.name).join(', ')) : 'No exercises yet') + '</p><div class="small muted" style="margin-bottom:12px">' + list.length + ' exercises · about ' + planMin(list) + ' min' + (list.some((r) => r.superset) ? ' · has supersets' : '') + '</div>' +
-      '<button class="btn block" data-a="plan-start" data-p="' + esc(n) + '"' + (list.length && !S.session ? '' : ' disabled') + '>' + IF(PLAY) + 'Start routine</button></div>'; }).join('');
+      '<button class="btn block" data-a="plan-start" data-p="' + esc(n) + '"' + (list.length && !S.session ? '' : ' disabled') + '>' + IF(PLAY) + 'Start routine</button></div>'; };
+  h += S.plans.filter((n) => !S.folders[n]).map(rtcard).join('');
+  h += fnames.map((f) => { const inside = S.plans.filter((n) => S.folders[n] === f), shut = !!closed[f];
+    return '<button class="fldr' + (shut ? ' shut' : '') + '" data-a="folder-toggle" data-f="' + esc(f) + '">' + I('folder') + '<b>' + esc(f) + '</b><span>' + inside.length + '</span>' + I('next', 'chev') + '</button>' +
+      (shut ? '' : '<div class="fldin">' + inside.map(rtcard).join('') + '</div>'); }).join('');
   h += ext('scheduleCard');
   h += '<div class="row gap8" style="margin-top:6px"><button class="btn alt" data-a="lib" style="flex:1;min-height:48px;font-size:15px">All exercises</button><button class="btn alt" data-a="plates" style="flex:1;min-height:48px;font-size:15px">Plate calculator</button></div>';
   setApp(h);
@@ -623,7 +639,7 @@ async function viewMe() {
   const [prof, prog] = await Promise.all([GET('/api/profile'), GET('/api/progress?today=' + todayStr())]);
   S.profile = prof.profile; S.stats = prof.stats;
   const row = (ic, k, t, sub, a) => '<button class="grow2" data-a="' + a + '"><span class="ci ' + k + '">' + I(ic) + '</span><span class="grow" style="min-width:0"><b>' + t + '</b><span class="m">' + sub + '</span></span>' + I('next', 'go') + '</button>';
-  let h = '<div class="prof"><div class="me-av">' + esc(S.me.name[0].toUpperCase()) + '</div><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div></div>';
+  let h = '<div class="prof"><button class="me-av" data-a="avatar-sheet" aria-label="Change profile photo">' + (avImg(S.me.id) || esc(S.me.name[0].toUpperCase())) + '<span class="avcam">' + I('camera') + '</span></button><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div></div>';
   h += '<div class="qt stat ctr"><div class="c1"><span class="n">' + prog.streak + '</span><small>day streak</small></div><div class="c2"><span class="n">' + prog.week.workouts + '/' + (prog.workouts_per_week || 3) + '</span><small>this week</small></div><div class="c3"><span class="n">' + prog.total_sessions + '</span><small>sessions</small></div></div>';
   h += '<div class="grp">' + row('progress', 'k3', 'Progress', 'Weight chart, weekly goals', 'tab" data-t="progress') + row('body', 'k3', 'Body &amp; goals', 'Height, weight, calories', 'tab" data-t="body') + row('body', 'k3', 'Measurements', 'Weight, body fat and sizes with charts', 'measure') + row('camera', 'k3', 'Progress photos', 'Private photos with date, weight and notes', 'photos') + row('dumb', 'k3', 'Exercises &amp; records', 'Strength charts and personal bests', 'exercises') + row('history', 'k3', 'History', 'Past workouts', 'tab" data-t="history') + row('clock', 'k3', 'Weekly recap', 'Your last 7 days at a glance', 'recap') + '</div>';
   h += '<div class="grp">' + row('dumb', 'k3', 'My workouts', 'Rename, reorder, edit', 'routine') + row('play', 'k3', 'Exercise library', 'Animated how-to for every move', 'lib') + row('dumb', 'k3', 'Plate calculator', 'Which plates go on the bar', 'plates') + row('clock', 'k3', 'Start here', 'Gym words and how hard it should feel', 'guide') + row('gear', 'k3', 'Settings', 'Alerts, reminders' + (S.me.role === 'admin' ? ', users' : ''), 'settings') + '</div>';
@@ -878,16 +894,16 @@ async function pageRecipe(id) {
 
 // ---------- Friends ----------
 async function viewFriends() {
-  const [lb, fr, ev] = await Promise.all([GET('/api/leaderboard?today=' + todayStr()), GET('/api/friends'), GET('/api/feed')]);
+  const [lb, fr, ev] = await Promise.all([GET('/api/leaderboard?today=' + todayStr()), GET('/api/friends'), GET('/api/feed'), loadAvatars()]);
   let h = '<div class="head"><div><h1 class="title">Friends</h1><p class="sub">Show up for each other</p></div>' + tools() + '</div><div id="x-top"></div>';
   h += '<div class="row gap8" style="margin-bottom:12px"><input id="fr-name" autocapitalize="none" autocorrect="off" placeholder="Add a friend by their name"><button class="btn" data-a="friend-add" style="min-height:48px">Add</button></div>';
-  fr.incoming.forEach((x) => { h += '<div class="card hi tight"><div class="row gap12">' + avatar(x.username, x.role) + '<div class="grow"><b>' + esc(x.username) + '</b> wants to connect</div><button class="btn sm" data-a="friend-accept" data-id="' + x.id + '">Accept</button><button class="btn alt sm" data-a="friend-ignore" data-id="' + x.id + '">Ignore</button></div></div>'; });
-  fr.outgoing.forEach((x) => { h += '<div class="card tight"><div class="row gap12">' + avatar(x.username, x.role) + '<div class="grow small muted">Waiting for <b class="soft">' + esc(x.username) + '</b> to accept</div><button class="btn alt sm" data-a="friend-ignore" data-id="' + x.id + '">Cancel</button></div></div>'; });
-  h += '<div class="card"><div class="row between" style="margin-bottom:6px"><h3 style="margin:0;font-size:16px">This week</h3><span class="small muted" style="font-size:12px">Workouts · streak</span></div>' + lb.leaders.map((u, i) => '<div class="lbrow' + (u.me ? ' me' : '') + '"><span class="rank' + (i === 0 ? ' first' : '') + '">' + (i + 1) + '</span>' + avatar(u.username, u.role) + '<div class="grow"><button class="namebtn" data-a="friend-profile" data-id="' + u.id + '">' + esc(u.username) + '</button>' + (u.me ? ' <span class="muted small">(you)</span>' : '') + '</div><span class="mono lime" style="font-weight:700;font-size:13px">' + u.workouts + ' · ' + u.streak + 'd</span></div>').join('') + (lb.leaders.length < 2 ? '<p class="small muted" style="margin-top:8px">Add a friend to see how you stack up.</p>' : '') + '</div>';
+  fr.incoming.forEach((x) => { h += '<div class="card hi tight"><div class="row gap12">' + avatar(x.username, x.role, x.user_id) + '<div class="grow"><b>' + esc(x.username) + '</b> wants to connect</div><button class="btn sm" data-a="friend-accept" data-id="' + x.id + '">Accept</button><button class="btn alt sm" data-a="friend-ignore" data-id="' + x.id + '">Ignore</button></div></div>'; });
+  fr.outgoing.forEach((x) => { h += '<div class="card tight"><div class="row gap12">' + avatar(x.username, x.role, x.user_id) + '<div class="grow small muted">Waiting for <b class="soft">' + esc(x.username) + '</b> to accept</div><button class="btn alt sm" data-a="friend-ignore" data-id="' + x.id + '">Cancel</button></div></div>'; });
+  h += '<div class="card"><div class="row between" style="margin-bottom:6px"><h3 style="margin:0;font-size:16px">This week</h3><span class="small muted" style="font-size:12px">Workouts · streak</span></div>' + lb.leaders.map((u, i) => '<div class="lbrow' + (u.me ? ' me' : '') + '"><span class="rank' + (i === 0 ? ' first' : '') + '">' + (i + 1) + '</span>' + avatar(u.username, u.role, u.id) + '<div class="grow"><button class="namebtn" data-a="friend-profile" data-id="' + u.id + '">' + esc(u.username) + '</button>' + (u.me ? ' <span class="muted small">(you)</span>' : '') + '</div><span class="mono lime" style="font-weight:700;font-size:13px">' + u.workouts + ' · ' + u.streak + 'd</span></div>').join('') + (lb.leaders.length < 2 ? '<p class="small muted" style="margin-top:8px">Add a friend to see how you stack up.</p>' : '') + '</div>';
   h += '<div class="eyebrow" style="margin:18px 0 10px">Activity</div>';
   h += ev.events.length ? ev.events.map((e) => ext('feedRow', e) || '<div class="card tight"><div class="row gap12"><div class="grow"><b>' + esc(e.username) + '</b> ' + esc(e.text) + '<div class="small muted" style="margin-top:3px">' + ago(e.created_at) + (e.cheers ? ' · ' + e.cheers + ' cheer' + (e.cheers === 1 ? '' : 's') : '') + '</div></div>' +
     (e.type === 'recipe' ? '<button class="btn outline sm" data-a="recipe-open" data-id="' + e.ref_id + '">View</button>' : e.user_id !== S.me.id ? '<button class="btn sm" data-a="cheer" data-id="' + e.id + '" style="' + (e.cheered ? '' : 'background:var(--limebg);color:var(--lime);border:1px solid var(--limeline)') + '">' + IF(HEART) + 'Cheer</button>' : '') + '</div></div>').join('') : '<div class="card muted">Nothing yet. Finish a workout to be the first post!</div>';
-  if (fr.friends.length) h += '<div class="eyebrow" style="margin:18px 0 10px">Your friends</div><div class="card tight">' + fr.friends.map((x) => '<div class="row gap12" style="padding:6px 0">' + avatar(x.username, x.role) + '<div class="grow"><button class="namebtn" data-a="friend-profile" data-id="' + x.id + '">' + esc(x.username) + '</button></div>' + ext('nudge', x) + '<button class="btn alt sm" data-a="friend-remove" data-id="' + x.id + '">Remove</button></div>').join('') + '</div>';
+  if (fr.friends.length) h += '<div class="eyebrow" style="margin:18px 0 10px">Your friends</div><div class="card tight">' + fr.friends.map((x) => '<div class="row gap12" style="padding:6px 0">' + avatar(x.username, x.role, x.id) + '<div class="grow"><button class="namebtn" data-a="friend-profile" data-id="' + x.id + '">' + esc(x.username) + '</button></div>' + ext('nudge', x) + '<button class="btn alt sm" data-a="friend-remove" data-id="' + x.id + '">Remove</button></div>').join('') + '</div>';
   h += '<p class="small muted" style="font-size:12px;line-height:1.5;margin-top:12px">Friends see your workouts and streaks. Your weight, food and body stats stay private.</p>';
   setApp(h);
 }
@@ -908,7 +924,7 @@ async function viewHistory() {
     const live = !s.ended_at, full = s.total && s.done >= s.total;
     const when = s.date === td ? 'Today' : fmtDate(s.date);
     const time = live ? new Date(s.started_at * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : r0((s.duration_sec || 0) / 60) + ' min';
-    return '<div class="card tight" style="' + (live ? 'border-color:var(--cyan)' : '') + '"><div class="row between"><div><b>' + when + ' · ' + time + '</b><div class="small muted" style="margin-top:2px">' + (live ? 'Your routine · ' + s.done + ' of ' + s.total + ' done' : s.done + ' of ' + s.total + ' exercises · ' + s.sets + ' sets') + '</div></div><span class="badge ' + (live ? 'cyan' : full ? 'lime' : 'amber') + '">' + (live ? 'Live' : full ? 'Complete' : 'Partial') + '</span>' + (live ? '' : '<button class="sq" style="width:36px;height:36px;color:var(--rose);margin-left:8px" data-a="hist-del" data-id="' + s.id + '" aria-label="Delete this workout">\u00d7</button>') + '</div></div>';
+    return '<div class="card tight" style="' + (live ? 'border-color:var(--cyan)' : '') + '"><div class="row between"><div><b>' + when + ' · ' + time + '</b><div class="small muted" style="margin-top:2px">' + (live ? 'Your routine · ' + s.done + ' of ' + s.total + ' done' : s.done + ' of ' + s.total + ' exercises · ' + s.sets + ' sets') + '</div></div><span class="badge ' + (live ? 'cyan' : full ? 'lime' : 'amber') + '">' + (live ? 'Live' : full ? 'Complete' : 'Partial') + '</span>' + (live ? '' : '<button class="btn alt sm" style="margin-left:8px" data-a="repeat-workout" data-id="' + s.id + '">Repeat</button>') + (live ? '' : '<button class="sq" style="width:36px;height:36px;color:var(--rose);margin-left:8px" data-a="hist-del" data-id="' + s.id + '" aria-label="Delete this workout">\u00d7</button>') + '</div></div>';
   }).join('') : '<div class="card muted">Finish your first workout and it will show up here.</div>';
   setApp(h);
 }
@@ -918,7 +934,7 @@ async function pageSettings() {
   const prof = await GET('/api/profile'); S.profile = prof.profile; const p = prof.profile;
   await refreshPushState();
   setPage('<div class="head back">' + backBtn() + '<h1 class="title" style="font-size:24px">Settings</h1></div>' +
-    '<div class="card"><div class="row gap12">' + avatar(S.me.name, S.me.role) + '<div class="grow"><b>' + esc(S.me.name) + '</b><div class="small muted">Login: ' + esc(S.me.username) + '</div></div>' + (S.me.role === 'admin' ? '<span class="badge amber">Admin</span>' : '') + '</div><div class="hr"></div>' +
+    '<div class="card"><div class="row gap12">' + avatar(S.me.name, S.me.role, S.me.id) + '<div class="grow"><b>' + esc(S.me.name) + '</b><div class="small muted">Login: ' + esc(S.me.username) + '</div></div>' + (S.me.role === 'admin' ? '<span class="badge amber">Admin</span>' : '') + '</div><div class="hr"></div>' +
     '<div class="field" style="margin-bottom:10px"><label>Display name</label><input id="dn" maxlength="30" placeholder="' + esc(S.me.username) + '" value="' + esc(S.me.display_name || '') + '" autocomplete="off"></div>' +
     '<div class="row between gap12"><div class="small muted" style="font-size:12px;line-height:1.4">This is the name your friends see. You still sign in as <b class="soft">' + esc(S.me.username) + '</b>.</div><button class="btn sm" data-a="save-name">Save</button></div></div>' +
     '<div class="card"><div class="eyebrow" style="font-size:10px;margin-bottom:12px">Rest alerts</div>' +
@@ -960,13 +976,13 @@ async function pageRoutine() {
       '<button class="sq" style="width:38px;height:38px" data-a="rt-move" data-id="' + r.id + '" data-dir="up"' + (i === 0 ? ' disabled' : '') + ' aria-label="Move up">↑</button><button class="sq" style="width:38px;height:38px" data-a="rt-move" data-id="' + r.id + '" data-dir="down"' + (i === rt.length - 1 ? ' disabled' : '') + ' aria-label="Move down">↓</button>' + exPencil('plan', r.id).replace('width:40px;height:40px', 'width:38px;height:38px') + '</div>').join('') : '<p class="muted">No exercises yet.</p>') + '</div>' +
     addButtons('plan') + '<div class="spacer"></div>' +
     (rt.length && !S.session ? '<button class="btn block" data-a="start-workout" style="min-height:52px;margin-bottom:12px">Start this workout</button>' : '') +
-    '<div class="card tight"><div class="eyebrow" style="font-size:10px;margin-bottom:10px">This workout: ' + esc(S.plan) + '</div><div class="row gap8 wrap"><button class="btn alt sm" data-a="plan-rename">Rename</button><button class="btn alt sm" data-a="plan-copy">Copy</button><button class="btn danger sm" data-a="plan-delete">Delete</button></div></div>' +
+    '<div class="card tight"><div class="eyebrow" style="font-size:10px;margin-bottom:10px">This workout: ' + esc(S.plan) + '</div><div class="row gap8 wrap"><button class="btn alt sm" data-a="plan-rename">Rename</button><button class="btn alt sm" data-a="plan-copy">Copy</button><button class="btn alt sm" data-a="plan-folder">Folder</button><button class="btn danger sm" data-a="plan-delete">Delete</button></div></div>' +
     (S.plan === 'Beginner routine' ? '<button class="btn alt block" data-a="rt-template">Reset Beginner routine to the original</button>' : ''));
 }
 async function pageAdmin() {
   const us = (await GET('/api/admin/users')).users;
   setPage('<div class="head"><div class="row gap12">' + backBtn() + '<h1 class="title" style="font-size:24px">Users</h1></div><span class="badge amber">Admin</span></div>' +
-    us.map((u) => '<div class="card tight"><div class="row gap12">' + avatar(u.display_name || u.username, u.role) + '<div class="grow"><b>' + esc(u.display_name || u.username) + '</b>' + (u.id === S.me.id ? ' <span class="muted small">(you)</span>' : '') + (u.disabled ? ' <span class="badge rose">Off</span>' : '') + '<div class="small muted" style="font-size:12px">' + (u.display_name ? 'Login: ' + esc(u.username) + ' · ' : '') + (u.last_workout ? 'Last workout ' + (u.last_workout === todayStr() ? 'today' : fmtDate(u.last_workout)) : 'No workouts yet') + '</div></div><span class="badge ' + (u.role === 'admin' ? 'amber' : '') + '">' + (u.role === 'admin' ? 'Admin' : 'Standard') + '</span><button class="sq" data-a="adm-menu" data-id="' + u.id + '" data-name="' + esc(u.display_name || u.username) + '" data-role="' + u.role + '" data-off="' + u.disabled + '" aria-label="Options">' + I('dots') + '</button></div></div>').join('') +
+    us.map((u) => '<div class="card tight"><div class="row gap12">' + avatar(u.display_name || u.username, u.role, u.id) + '<div class="grow"><b>' + esc(u.display_name || u.username) + '</b>' + (u.id === S.me.id ? ' <span class="muted small">(you)</span>' : '') + (u.disabled ? ' <span class="badge rose">Off</span>' : '') + '<div class="small muted" style="font-size:12px">' + (u.display_name ? 'Login: ' + esc(u.username) + ' · ' : '') + (u.last_workout ? 'Last workout ' + (u.last_workout === todayStr() ? 'today' : fmtDate(u.last_workout)) : 'No workouts yet') + '</div></div><span class="badge ' + (u.role === 'admin' ? 'amber' : '') + '">' + (u.role === 'admin' ? 'Admin' : 'Standard') + '</span><button class="sq" data-a="adm-menu" data-id="' + u.id + '" data-name="' + esc(u.display_name || u.username) + '" data-role="' + u.role + '" data-off="' + u.disabled + '" aria-label="Options">' + I('dots') + '</button></div></div>').join('') +
     '<div class="card"><div class="eyebrow" style="font-size:10px;margin-bottom:12px">Add a user</div><div class="two"><div class="field"><label>Username</label><input id="nu-name" autocapitalize="none" placeholder="e.g. taylor"></div><div class="field"><label>Temp password</label><input id="nu-pw" placeholder="they change it"></div></div>' +
     '<div class="row gap8"><div class="seg" style="flex:1" id="nu-role"><button class="on" data-a="nu-role" data-r="user">Standard</button><button data-a="nu-role" data-r="admin">Admin</button></div><button class="btn" style="flex:1" data-a="adm-add">Create user</button></div></div>' +
     '<div class="card good"><p style="font-size:13px;line-height:1.6"><b class="lime">Standard</b> users see only their own workouts, stats and food.<br><b class="amber">Admins</b> can also add, disable and reset users, and download backups. Admins can\'t read other people\'s weight or food.</p></div>' +
@@ -1060,6 +1076,29 @@ const actions = {
     list.forEach((r) => { const id = d.nextId++; d.exercises.push({ id, cid: 'e' + id, routine_id: r.id, name: r.name, kind: r.kind, sets_total: r.sets_total, sets_done: 0, completed: 0, category: r.category, note: r.note, reps: r.reps, seconds: r.seconds, ss: r.superset || 0, logs: [], last: null, best: 0 }); });
     S.doc = d; bindDoc(); saveDoc(); S.focus = null; go('today'); fetchLast();
   },
+  async 'repeat-workout'(el) {
+    if (S.doc && !S.doc.ended_at) return toast('Finish or discard the workout you\'re doing first.');
+    let r; try { r = await GET('/api/session/' + el.dataset.id + '/repeat'); } catch (e) { return fail(e); }
+    if (!r.exercises.length) return toast('That workout had no exercises.');
+    const d = { uid: S.me.id, cid: 'w' + uid8(), plan: r.plan, date: todayStr(), started_at: Math.floor(Date.now() / 1000), nextId: 1, exercises: [] };
+    r.exercises.forEach((x) => { const id = d.nextId++; d.exercises.push({ id, cid: 'e' + id, routine_id: null, name: x.name, kind: x.kind, sets_total: x.sets_total, sets_done: 0, completed: 0, category: x.category, note: x.note, reps: x.reps, seconds: x.seconds, ss: 0, logs: [], last: null, best: 0 }); });
+    S.doc = d; bindDoc(); saveDoc(); S.focus = null; closePage(); toast('Started ' + r.plan + ' again. Last time\'s weights are shown on each exercise.'); go('today'); fetchLast();
+  },
+  'folder-toggle'(el) { let c = {}; try { c = JSON.parse(localStorage.getItem('gp_folders_closed') || '{}'); } catch (e) {} if (c[el.dataset.f]) delete c[el.dataset.f]; else c[el.dataset.f] = 1; try { localStorage.setItem('gp_folders_closed', JSON.stringify(c)); } catch (e) {} refreshView(); },
+  async 'plan-folder'() {
+    if (!S.folders) { try { S.folders = (await GET('/api/plan-folders', { quiet: true })).folders || {}; } catch (e) { S.folders = {}; } }
+    const cur = (S.folders || {})[S.plan] || '', all = [];
+    Object.keys(S.folders || {}).forEach((k) => { const f = S.folders[k]; if (all.indexOf(f) < 0) all.push(f); });
+    sheet('<h2 class="title" style="font-size:22px">Folder</h2><p class="sub" style="margin-bottom:14px">Group "' + esc(S.plan) + '" with similar workouts, like Push / Pull / Legs.</p>' +
+      (all.length ? '<div class="chips" style="flex-wrap:wrap;overflow:visible;margin-bottom:12px">' + all.map((f) => '<button data-a="folder-pick" data-f="' + esc(f) + '" class="' + (f === cur ? 'on' : '') + '">' + esc(f) + '</button>').join('') + '</div>' : '') +
+      '<div class="field"><label>' + (all.length ? 'Or a new folder' : 'Folder name') + '</label><input id="fo-name" maxlength="30" placeholder="e.g. Push Pull Legs"></div>' +
+      '<button class="btn block" data-a="folder-pick">Save</button>' + (cur ? '<button class="btn alt block" style="margin-top:10px" data-a="folder-pick" data-f="">Take it out of "' + esc(cur) + '"</button>' : ''));
+  },
+  async 'folder-pick'(el) {
+    const f = el.dataset.f !== undefined ? el.dataset.f : val('fo-name').trim();
+    if (el.dataset.f === undefined && !f) return toast('Type a folder name or pick one.');
+    try { S.folders = (await PUT('/api/plan-folders', { plan: S.plan, folder: f })).folders; closeSheet(); toast(f ? 'Moved to ' + f + '.' : 'Taken out of the folder.'); } catch (e) { fail(e); }
+  },
   'start-empty'() {
     if (S.doc && !S.doc.ended_at) return go('today');
     S.doc = { uid: S.me.id, cid: 'w' + uid8(), plan: 'Quick workout', date: todayStr(), started_at: Math.floor(Date.now() / 1000), nextId: 1, exercises: [] };
@@ -1079,8 +1118,9 @@ const actions = {
       const w = parseFloat(val('lw')) || 0, r = parseInt(val('lr'), 10) || 0;
       if (w > 0 || r > 0) {
         e.logs = e.logs.filter((l) => l.set_no !== n);
-        const lg = { set_no: n, weight_lb: Math.round(w * 10) / 10, reps: r };
-        if (e.best > 0 && e1rm(w, r) > e.best + 0.05) { lg.pr = true; toast('New personal best! ' + (w ? lbs(w) + ' lb × ' : '') + r + ' \ud83c\udf89'); }
+        const lg = { set_no: n, weight_lb: Math.round(w * 10) / 10, reps: r, kind: S.setKind || '', rpe: parseFloat(val('lrpe')) || 0 };
+        S.setKind = '';
+        if (lg.kind !== 'w' && e.best > 0 && e1rm(w, r) > e.best + 0.05) { lg.pr = true; toast('New personal best! ' + (w ? lbs(w) + ' lb × ' : '') + r + ' \ud83c\udf89'); }
         e.logs.push(lg);
       }
     } else e.logs = e.logs.filter((l) => l.set_no <= sets);
@@ -1097,6 +1137,7 @@ const actions = {
     else if (e.completed) { if (timer) stopTimer(); S.focus = null; toast(el.dataset.name + ' done. Nice!'); }
     go('today');
   },
+  'set-kind'(el) { S.setKind = el.dataset.k; document.querySelectorAll('[data-a=set-kind]').forEach((b) => b.classList.toggle('on', b === el)); },
   'timed-start'(el) { S.focus = +el.dataset.id; startTimer(+el.dataset.secs, el.dataset.name, { exId: +el.dataset.id, kind: 'timed' }); go('today'); },
   'timed-done'(el) { const e = docEx(el.dataset.id); if (e) { e.completed = 1; saveDoc(); } stopTimer(); S.focus = null; go('today'); },
   'sess-pause'() { const st = sessState(); if (st.pausedAt) { st.pausedMs = (st.pausedMs || 0) + Date.now() - st.pausedAt; delete st.pausedAt; } else st.pausedAt = Date.now(); sessSave(st); go('today'); },
@@ -1110,7 +1151,7 @@ const actions = {
     d.paused_sec = Math.round(sessPausedMs() / 1000); d.ended_at = Math.floor(Date.now() / 1000);
     try { localStorage.removeItem(sessKey(id)); } catch (e) {}
     stopTimer(); S.focus = null; saveDoc(); bindDoc();
-    toast('Workout saved. Great job!'); go('progress'); syncNow();
+    toast('Workout saved. Great job!'); go('progress'); syncNow(); ext('afterFinish', d);
   },
   async 'discard-workout'() {
     if (!confirm('Discard this workout? It will not be saved.')) return;
@@ -1333,7 +1374,7 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
-window.GP = { customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
+window.GP = { avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
 (function () {

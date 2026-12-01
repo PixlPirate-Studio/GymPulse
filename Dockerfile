@@ -18,7 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr t
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py api_tokens.py workouts_plus.py social_plus.py food_plus.py guide.py tidy.py programs.py planner.py insights.py food_search.py import_usda.py ./
+COPY app.py api_tokens.py workouts_plus.py social_plus.py food_plus.py guide.py tidy.py programs.py planner.py insights.py food_search.py extras.py import_usda.py ./
 COPY --from=foods /b/out/ ./data/
 COPY static ./static
 

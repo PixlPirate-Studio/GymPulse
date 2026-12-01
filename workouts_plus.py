@@ -20,7 +20,9 @@ CREATE TABLE IF NOT EXISTS set_logs(
   UNIQUE(session_exercise_id, set_no)
 );
 """
-MIGRATIONS = (("sessions", "cid", "TEXT"), ("session_exercises", "cid", "TEXT"))
+MIGRATIONS = (("sessions", "cid", "TEXT"), ("session_exercises", "cid", "TEXT"),
+              ("set_logs", "kind", "TEXT DEFAULT ''"), ("set_logs", "rpe", "REAL DEFAULT 0"))
+SET_KINDS = ("", "w", "d", "f")   # normal, warm-up, drop set, to failure
 POST_SCHEMA = """
 CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_cid ON sessions(user_id, cid) WHERE cid IS NOT NULL;
 """
@@ -38,14 +40,15 @@ def register(app, h):
     login_required = h.login_required
 
     def logs_for(seid):
-        return rows("SELECT set_no, weight_lb, reps, is_pr FROM set_logs "
+        return rows("SELECT set_no, weight_lb, reps, is_pr, COALESCE(kind,'') AS kind, COALESCE(rpe,0) AS rpe FROM set_logs "
                     "WHERE session_exercise_id=? ORDER BY set_no", (seid,))
 
     def baseline(uid, name, exclude_sid):
         r = one("SELECT MAX(l.weight_lb * (1 + l.reps / 30.0)) AS best FROM set_logs l "
                 "JOIN session_exercises e ON e.id=l.session_exercise_id "
                 "JOIN sessions s ON s.id=e.session_id "
-                "WHERE s.user_id=? AND s.id<>? AND LOWER(e.name)=LOWER(?) AND l.weight_lb>0 AND l.reps>0",
+                "WHERE s.user_id=? AND s.id<>? AND LOWER(e.name)=LOWER(?) AND l.weight_lb>0 AND l.reps>0 "
+                "AND COALESCE(l.kind,'')<>'w'",
                 (uid, exclude_sid, name))
         return (r or {}).get("best") or 0.0
 
@@ -55,7 +58,7 @@ def register(app, h):
         for ex in rows("SELECT * FROM session_exercises WHERE session_id=? ORDER BY id", (sid,)):
             best = baseline(s["user_id"], ex["name"], sid)
             for lg in rows("SELECT * FROM set_logs WHERE session_exercise_id=? ORDER BY set_no", (ex["id"],)):
-                v = e1rm(lg["weight_lb"], lg["reps"])
+                v = 0 if lg["kind"] == "w" else e1rm(lg["weight_lb"], lg["reps"])   # warm-ups never count
                 is_pr = 1 if (best > 0 and v > best + 0.05) else 0
                 if v > best:
                     best = v
@@ -89,8 +92,10 @@ def register(app, h):
         weights = []
         for p in prev:
             goal = target_reps(p["reps"])
-            ls = [l for l in logs_for(p["id"]) if l["weight_lb"] > 0]
-            if not goal or len(ls) < max(1, p["sets_total"]) or any(l["reps"] < goal for l in ls):
+            every = logs_for(p["id"])
+            extra = sum(1 for l in every if l["kind"] in ("w", "d"))       # warm-ups and drop sets don't count
+            ls = [l for l in every if l["weight_lb"] > 0 and l["kind"] not in ("w", "d")]
+            if not goal or len(ls) < max(1, p["sets_total"] - extra) or any(l["reps"] < goal for l in ls):
                 return None
             if len({l["weight_lb"] for l in ls}) != 1:
                 return None
@@ -131,7 +136,9 @@ def register(app, h):
     def clean_set(d):
         w = num(d.get("weight_lb"), 0, 2000, 0)
         r = int(num(d.get("reps"), 0, 1000, 0))
-        return round(w, 1), r
+        k = d.get("kind") if d.get("kind") in SET_KINDS else ""
+        rpe = round(num(d.get("rpe"), 0, 10, 0) * 2) / 2
+        return round(w, 1), r, k, rpe
 
     # ---- one set's weight and reps ----
     @app.put("/api/session/<int:sid>/exercise/<int:seid>/set/<int:n>")
@@ -144,10 +151,10 @@ def register(app, h):
             return err("Not found.", 404)
         if n < 1 or n > 30:
             return err("Set number looks wrong.")
-        w, r = clean_set(body())
-        db().execute("INSERT INTO set_logs(session_exercise_id,set_no,weight_lb,reps) VALUES(?,?,?,?) "
-                     "ON CONFLICT(session_exercise_id,set_no) DO UPDATE SET weight_lb=excluded.weight_lb, reps=excluded.reps",
-                     (seid, n, w, r))
+        w, r, k, rpe = clean_set(body())
+        db().execute("INSERT INTO set_logs(session_exercise_id,set_no,weight_lb,reps,kind,rpe) VALUES(?,?,?,?,?,?) "
+                     "ON CONFLICT(session_exercise_id,set_no) DO UPDATE SET weight_lb=excluded.weight_lb, reps=excluded.reps, kind=excluded.kind, rpe=excluded.rpe",
+                     (seid, n, w, r, k, rpe))
         db().commit()
         mark_prs(sid)
         return jsonify(h.session_payload(s))
@@ -246,11 +253,11 @@ def register(app, h):
                 if isinstance(lg, dict):
                     n = int(num(lg.get("set_no"), 1, 30, 0))
                     if n:
-                        w, r = clean_set(lg)
+                        w, r, k, rpe = clean_set(lg)
                         db().execute(
-                            "INSERT INTO set_logs(session_exercise_id,set_no,weight_lb,reps) VALUES(?,?,?,?) "
-                            "ON CONFLICT(session_exercise_id,set_no) DO UPDATE SET weight_lb=excluded.weight_lb, reps=excluded.reps",
-                            (seid, n, w, r))
+                            "INSERT INTO set_logs(session_exercise_id,set_no,weight_lb,reps,kind,rpe) VALUES(?,?,?,?,?,?) "
+                            "ON CONFLICT(session_exercise_id,set_no) DO UPDATE SET weight_lb=excluded.weight_lb, reps=excluded.reps, kind=excluded.kind, rpe=excluded.rpe",
+                            (seid, n, w, r, k, rpe))
         if keep:
             marks = ",".join("?" * len(keep))
             db().execute("DELETE FROM session_exercises WHERE session_id=? AND id NOT IN (%s)" % marks, [sid] + keep)

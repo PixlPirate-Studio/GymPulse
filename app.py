@@ -41,8 +41,9 @@ import programs
 import planner
 import insights
 import food_search
+import extras
 
-MODULES = [api_tokens, workouts_plus, social_plus, food_plus, guide, tidy, programs, planner, insights, food_search]
+MODULES = [api_tokens, workouts_plus, social_plus, food_plus, guide, tidy, programs, planner, insights, food_search, extras]
 
 APP_VERSION = "1.0.0"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -459,7 +460,7 @@ def create_app():
         """A short fingerprint of the app files. It changes with every update, so phones
         and Cloudflare can never keep showing an old copy of the app."""
         hsh = hashlib.sha1()
-        for nm in ("app.js", "features.js", "more.js", "hevy.js", "anim.js", "style.css"):
+        for nm in ("app.js", "features.js", "more.js", "hevy.js", "extras.js", "anim.js", "style.css"):
             try:
                 with open(os.path.join(static_dir, nm), "rb") as fh:
                     hsh.update(fh.read())
@@ -475,7 +476,7 @@ def create_app():
             tag = build_tag()
             with open(os.path.join(static_dir, "index.html"), encoding="utf-8") as fh:
                 html = fh.read()
-            html = re.sub(r'(/static/(?:app|features|more|hevy|anim)\.js|/static/style\.css)"', r'\1?v=' + tag + '"', html)
+            html = re.sub(r'(/static/(?:app|features|more|hevy|extras|anim)\.js|/static/style\.css)"', r'\1?v=' + tag + '"', html)
             page_cache["html"] = html
         resp = app.response_class(page_cache["html"], mimetype="text/html")
         resp.headers["Cache-Control"] = "no-cache"
@@ -817,6 +818,7 @@ def create_app():
             return err("You already have a workout with that name.")
         db().execute("UPDATE plans SET name=? WHERE user_id=? AND name=?", (new, uid, old))
         db().execute("UPDATE routine SET plan=? WHERE user_id=? AND plan=?", (new, uid, old))
+        db().execute("UPDATE plan_folders SET plan=? WHERE user_id=? AND plan=?", (new, uid, old))
         db().commit()
         return api_routine_get()
 
@@ -1269,9 +1271,9 @@ def create_app():
             "SELECT u.id, COALESCE(NULLIF(u.display_name,''), u.username) AS username, u.role FROM users u WHERE u.disabled=0 AND u.id IN ("
             "SELECT CASE WHEN requester_id=? THEN addressee_id ELSE requester_id END FROM friendships "
             "WHERE status='accepted' AND (requester_id=? OR addressee_id=?)) ORDER BY 2 COLLATE NOCASE", (uid, uid, uid))
-        incoming = rows("SELECT f.id, COALESCE(NULLIF(u.display_name,''), u.username) AS username, u.role FROM friendships f JOIN users u ON u.id=f.requester_id "
+        incoming = rows("SELECT f.id, u.id AS user_id, COALESCE(NULLIF(u.display_name,''), u.username) AS username, u.role FROM friendships f JOIN users u ON u.id=f.requester_id "
                         "WHERE f.addressee_id=? AND f.status='pending' AND u.disabled=0", (uid,))
-        outgoing = rows("SELECT f.id, COALESCE(NULLIF(u.display_name,''), u.username) AS username, u.role FROM friendships f JOIN users u ON u.id=f.addressee_id "
+        outgoing = rows("SELECT f.id, u.id AS user_id, COALESCE(NULLIF(u.display_name,''), u.username) AS username, u.role FROM friendships f JOIN users u ON u.id=f.addressee_id "
                         "WHERE f.requester_id=? AND f.status='pending' AND u.disabled=0", (uid,))
         return jsonify({"friends": friends, "incoming": incoming, "outgoing": outgoing})
 
@@ -1752,6 +1754,8 @@ def create_app():
         db().commit()
         # their photo files on disk
         shutil.rmtree(os.path.join(data_dir, "photos", str(uid)), ignore_errors=True)
+        if getattr(h, "drop_avatar", None):
+            h.drop_avatar(uid)
         for rid in rids:
             pth = os.path.join(data_dir, "recipe_photos", "%d.jpg" % rid)
             if os.path.exists(pth):

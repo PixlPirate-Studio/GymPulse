@@ -51,7 +51,7 @@ actions.nudge = async (el) => { try { await POST('/api/friends/' + el.dataset.id
 actions.notes = () => openPage(pageNotes);
 async function pageNotes() {
   const r = await GET('/api/notifications', { quiet: true });
-  const icon = { reaction: '👏', nudge: '👋', challenge: '🏁', badge: '🏅', reminder: '⏰' };
+  const icon = { comment: '💬', reaction: '👏', nudge: '👋', challenge: '🏁', badge: '🏅', reminder: '⏰' };
   setPage('<div class="head back">' + backBtn() + '<h1 class="title" style="font-size:24px">Notifications</h1></div>' +
     (r.items.length ? r.items.map((n) => '<div class="card tight' + (n.is_read ? '' : ' hi') + '"><div class="row gap12"><span style="font-size:20px">' + (icon[n.kind] || '🔔') + '</span><div class="grow">' + esc(n.text) + '<div class="small muted">' + ago(n.created_at) + '</div></div></div></div>').join('') : '<div class="card muted">Nothing yet. Friend reactions, nudges and badges show up here.</div>'));
   if (r.unread) { await POST('/api/notifications/read'); S.notes = 0; G.pollNotes(); document.querySelectorAll('.bellbtn').forEach((b) => { b.outerHTML = G.bell(); }); }
