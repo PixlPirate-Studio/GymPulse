@@ -116,6 +116,8 @@ async function pageRecipes() {
     '<span class="m">per serving' + (x.cheers ? ' · ♥ ' + x.cheers : '') + '</span></span></button>').join('');
   setPage(h);
 }
+let RVIEW = 'one', LASTR = null;
+actions.rview = (el) => { RVIEW = el.dataset.v; pageRecipe(el.dataset.id); };
 async function pageRecipe(id) {
   const d = await GET('/api/recipes/' + id), r = d.recipe;
   const lines = (t) => (t || '').split('\n').map((x) => x.trim()).filter(Boolean);
@@ -123,8 +125,11 @@ async function pageRecipe(id) {
   if (r.photo) h += '<img class="rhero" src="' + rImg(r) + '" alt="' + esc(r.title) + '">';
   if (r.description) h += '<p class="rdesc">' + esc(r.description) + '</p>';
   h += '<div class="rmeta"><span>Serves <b>' + r.servings + '</b></span>' + (r.prep_minutes ? '<span>Prep <b>' + r.prep_minutes + ' min</b></span>' : '') + (r.cook_minutes ? '<span>Cook <b>' + r.cook_minutes + ' min</b></span>' : '') + (r.minutes ? '<span>Total <b>' + r.minutes + ' min</b></span>' : '') + '</div>';
-  h += '<div class="lbl" style="margin:16px 4px 10px">Per serving</div><div class="qt stat ctr"><div class="c1"><span class="n">' + nfmt(r.calories) + '</span><small>calories</small></div><div class="c2"><span class="n">' + nfmt(r.protein) + 'g</span><small>protein</small></div><div class="c3"><span class="n">' + nfmt(r.carbs) + 'g</span><small>carbs</small></div></div>' +
-    '<div class="card tight rsmall"><span>Fat <b>' + nfmt(r.fat) + 'g</b></span><span>Fiber <b>' + nfmt(r.fiber) + 'g</b></span><span>Sugar <b>' + nfmt(r.sugar) + 'g</b></span><span>Sodium <b>' + nfmt(r.sodium) + 'mg</b></span></div>';
+  LASTR = r;
+  const k = RVIEW === 'whole' ? (r.servings || 1) : 1;
+  h += '<div class="seg" style="margin:16px 0 10px">' + [['one', 'Per serving'], ['whole', 'Whole recipe']].map((v) => '<button data-a="rview" data-v="' + v[0] + '" data-id="' + r.id + '" class="' + (RVIEW === v[0] ? 'on' : '') + '">' + v[1] + '</button>').join('') + '</div>' +
+    '<div class="qt stat ctr"><div class="c1"><span class="n">' + nfmt(r.calories * k) + '</span><small>calories</small></div><div class="c2"><span class="n">' + nfmt(r.protein * k) + 'g</span><small>protein</small></div><div class="c3"><span class="n">' + nfmt(r.carbs * k) + 'g</span><small>carbs</small></div></div>' +
+    '<div class="card tight rsmall"><span>Fat <b>' + nfmt(r.fat * k) + 'g</b></span><span>Fiber <b>' + nfmt(r.fiber * k) + 'g</b></span><span>Sugar <b>' + nfmt(r.sugar * k) + 'g</b></span><span>Sodium <b>' + nfmt(r.sodium * k) + 'mg</b></span></div>';
   const extra = lines(r.ingredients);
   if (r.items.length || extra.length) h += '<div class="card"><h3>Ingredients</h3>' + r.items.map((it) => '<div class="entry"><div class="grow"><b>' + esc(it.name) + '</b><div class="small muted">' + r0(it.servings * 100) / 100 + ' × ' + esc(it.serving) + '</div></div><span class="small muted">' + nfmt(it.calories * it.servings) + ' cal</span></div>').join('') +
     extra.map((x) => '<div class="entry"><div class="grow">' + esc(x) + '</div></div>').join('') + '</div>';
@@ -147,11 +152,17 @@ actions['recipe-del2'] = async (el) => { if (confirm('Delete this recipe?')) { a
 let logMeal = null;
 actions['recipe-log-sheet'] = (el) => {
   logMeal = defaultMeal();
+  const rn = (LASTR && +LASTR.id === +el.dataset.id && LASTR.servings) || 1;
   sheet('<h2 class="title" style="font-size:22px">Add to my diary</h2><p class="sub" style="margin-bottom:14px">' + esc(dayLabel(S.foodDate)) + '</p><div class="flabel">Meal</div><div class="chips" style="flex-wrap:wrap;overflow:visible" id="rl-meals">' + MEAL_NAMES.map((m) => '<button data-a="rl-meal" data-m="' + m + '" class="' + (m === logMeal ? 'on' : '') + '" style="text-transform:capitalize">' + m + '</button>').join('') + '</div>' +
-    '<div class="field"><label>Servings</label><input id="rl-srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div><button class="btn block" data-a="rl-go" data-id="' + el.dataset.id + '">Add</button>');
+    '<div class="two"><div class="field"><label>How much?</label><input id="rl-srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div>' +
+    '<div class="field"><label>Measured in</label><select id="rl-unit" style="font-weight:700"><option value="1"' + (RVIEW === 'whole' ? '' : ' selected') + '>servings</option><option value="' + rn + '"' + (RVIEW === 'whole' ? ' selected' : '') + '>whole recipe</option></select></div></div>' +
+    '<div id="rl-facts"></div><button class="btn block" data-a="rl-go" data-id="' + el.dataset.id + '">Add</button>');
+  const upd = () => { const b = $('#rl-facts'); if (b && LASTR) b.innerHTML = facts(LASTR, rlAmount()); };
+  upd(); ['rl-srv', 'rl-unit'].forEach((i) => { const x = $('#' + i); if (x) { x.addEventListener('input', upd); x.addEventListener('change', upd); } });
 };
+const rlAmount = () => (parseFloat(val('rl-srv')) || 0) * (parseFloat(val('rl-unit')) || 1);
 actions['rl-meal'] = (el) => { logMeal = el.dataset.m; document.querySelectorAll('#rl-meals button').forEach((b) => b.classList.toggle('on', b.dataset.m === logMeal)); };
-actions['rl-go'] = async (el) => { try { await POST('/api/recipes/' + el.dataset.id + '/log', { meal: logMeal, servings: parseFloat(val('rl-srv')) || 1, date: S.foodDate }); closeSheet(); toast('Added to ' + logMeal + '.'); } catch (e) { fail(e); } };
+actions['rl-go'] = async (el) => { try { await POST('/api/recipes/' + el.dataset.id + '/log', { meal: logMeal, servings: Math.round(rlAmount() * 100) / 100 || 1, date: S.foodDate }); closeSheet(); toast('Added to ' + logMeal + '.'); } catch (e) { fail(e); } };
 
 // ---- recipe editor (a full page, so there is room for ingredients) ----
 let RD = null;
@@ -180,7 +191,7 @@ function renderEditor() {
     '<div class="row gap8 wrap" style="margin-bottom:14px"><button class="btn sm" data-a="rd-add">' + I('plus') + ' Add a food</button><button class="btn alt sm" data-a="rd-mine">My foods</button><button class="btn alt sm" data-a="rd-scan">' + I('barcode') + ' Scan</button></div>';
   const totalCal = r.items.reduce((a, it) => a + (it.calories || 0) * (it.servings || 0), 0), nserv = Math.max(1, parseInt(r.servings, 10) || 1);
   if (r.items.length) h += '<p class="small muted" style="margin:0 4px 10px;line-height:1.5">The whole recipe is <b class="soft">' + nfmt(totalCal) + ' cal</b>, split into ' + nserv + ' serving' + (nserv === 1 ? '' : 's') + '. The box beside each ingredient is how many of its servings went in.</p>';
-  h += '<div class="card tight"><div class="eyebrow" style="font-size:11px;margin-bottom:8px">Nutrition per serving ' + (r.items.length ? '(from ingredients)' : '') + '</div>' + facts(per) + '</div>';
+  h += '<div class="card tight"><div class="seg" style="margin-bottom:10px">' + [['one', 'Per serving'], ['whole', 'Whole recipe']].map((v) => '<button data-a="rdview" data-v="' + v[0] + '" class="' + (RVIEW === v[0] ? 'on' : '') + '">' + v[1] + '</button>').join('') + '</div>' + facts(per, RVIEW === 'whole' ? nserv : 1) + '</div>';
   h += '<div class="field"><label>Other ingredients (one per line)</label><textarea id="rd-ing" placeholder="Salt and pepper&#10;1 tsp garlic powder">' + esc(r.ingredients) + '</textarea></div>' +
     '<div class="field"><label>Steps (one per line)</label><textarea id="rd-steps" style="min-height:130px" placeholder="Cook the rice.&#10;Season and grill the chicken.">' + esc(r.steps) + '</textarea></div>' +
     '<label class="check" style="margin-bottom:16px"><input type="checkbox" id="rd-share"' + (r.shared ? ' checked' : '') + '> Share with my friends</label>' +
@@ -199,6 +210,7 @@ async function openEditor(id) {
 actions['recipe-new'] = () => openEditor(null);
 actions['recipe-edit'] = (el) => openEditor(el.dataset.id);
 const openPicker = (scope) => { readRD(); openPage(() => G.pageAddFood('recipe', { mode: 'recipe', ret: renderEditor, scope: scope || 'all' }), 'food'); };
+actions.rdview = (el) => { readRD(); RVIEW = el.dataset.v; renderEditor(); };
 actions['rd-add'] = () => openPicker('all');
 actions['rd-mine'] = () => openPicker('mine');
 actions['rd-scan'] = () => { openPicker('all'); setTimeout(() => { if (actions.scan) actions.scan(); }, 300); };
