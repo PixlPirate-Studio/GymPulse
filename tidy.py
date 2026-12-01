@@ -57,7 +57,7 @@ def register(app, h):
         """Start fresh. Clears only YOUR data, only the parts you pick: workouts, food, body."""
         uid = g.user["id"]
         what = (request.get_json(silent=True) or {}).get("what") or []
-        if not isinstance(what, list) or not set(what) <= {"workouts", "food", "body"} or not what:
+        if not isinstance(what, list) or not set(what) <= {"workouts", "food", "body", "plans"} or not what:
             return err("Pick what to reset.")
         q = db().execute
         if "workouts" in what:
@@ -76,5 +76,7 @@ def register(app, h):
         if "body" in what:
             q("DELETE FROM weights WHERE user_id=?", (uid,))
             q("DELETE FROM measurements WHERE user_id=?", (uid,))
+        if "plans" in what:
+            h.wipe_plans(uid)
         db().commit()
         return jsonify({"ok": True})

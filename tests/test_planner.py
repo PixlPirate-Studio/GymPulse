@@ -110,3 +110,19 @@ def test_new_workout_then_add_exercise(app):
     assert r.status_code == 200
     d = c.get("/api/routine?plan=Leg day").get_json()
     assert "Leg day" in d["plans"] and any(e["name"] == "Squat" and e.get("plan", "Leg day") == "Leg day" for e in d["routine"])
+
+
+def test_delete_last_workout_and_wipe_all(app):
+    c = client(app); setup_admin(c)
+    plans = c.get("/api/routine").get_json()["plans"]
+    for p in plans[:-1]:
+        c.delete("/api/plans?name=" + p, headers=H)
+    r = c.delete("/api/plans?name=" + plans[-1], headers=H)
+    assert r.status_code == 200
+    d = r.get_json()
+    assert d["plans"] == ["My workout"] and d["routine"] == []
+    c.post("/api/plans", json={"name": "Push", "copy_from": ""}, headers=H)
+    c.post("/api/routine", json={"plan": "Push", "name": "Bench", "kind": "sets", "sets_total": 3}, headers=H)
+    assert c.post("/api/reset", json={"what": ["plans"]}, headers=H).status_code == 200
+    d = c.get("/api/routine").get_json()
+    assert d["plans"] == ["My workout"] and d["routine"] == []

@@ -57,6 +57,7 @@ ACTIVITY = {
 }
 
 DEFAULT_PLAN = "Beginner routine"
+BLANK_PLAN = "My workout"
 # (name, category, tip, kind, sets, seconds, reps) - seconds = rest between sets, or length if timed
 DEFAULT_ROUTINE = [
     ("Treadmill Warm-Up", "Warm-Up", "Brisk walk to warm up your joints", "timed", 0, 480, ""),
@@ -827,12 +828,18 @@ def create_app():
         names = plan_names(uid)
         if name not in names:
             return err("Not found.", 404)
-        if len(names) <= 1:
-            return err("You need at least one workout.")
         db().execute("DELETE FROM routine WHERE user_id=? AND plan=?", (uid, name))
         db().execute("DELETE FROM plans WHERE user_id=? AND name=?", (uid, name))
+        if len(names) <= 1:     # deleted the last one: leave a blank workout to build from
+            db().execute("INSERT OR IGNORE INTO plans(user_id,name) VALUES(?,?)", (uid, BLANK_PLAN))
         db().commit()
         return api_routine_get()
+
+    def wipe_plans(uid):
+        """Delete every saved workout and leave one blank one (the app always needs one to show)."""
+        db().execute("DELETE FROM routine WHERE user_id=?", (uid,))
+        db().execute("DELETE FROM plans WHERE user_id=?", (uid,))
+        db().execute("INSERT INTO plans(user_id,name) VALUES(?,?)", (uid, BLANK_PLAN))
 
     # =====================================================================
     # Workout sessions
@@ -1822,7 +1829,7 @@ def create_app():
         after_finish=after_finish, finish_session=finish_session, session_payload=session_payload,
         clean_plan=clean_plan, plan_names=plan_names, clean_exercise=clean_exercise,
         feed_extras=feed_extras, periodic=periodic, streak_for=streak_for, week_for=week_for,
-        worked_dates=worked_dates, body_stats=body_stats, goals_for=goals_for, add_diary=add_diary)
+        worked_dates=worked_dates, wipe_plans=wipe_plans, body_stats=body_stats, goals_for=goals_for, add_diary=add_diary)
     app.h = h
     for mod in MODULES:
         mod.register(app, h)

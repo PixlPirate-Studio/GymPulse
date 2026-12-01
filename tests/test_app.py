@@ -352,7 +352,6 @@ def test_custom_exercises_and_plans(app):
     assert "Legs" in r["plans"] and all(x["plan"] != "Leg Day" for x in r["routine"])
     r = c.delete("/api/plans?name=Legs", headers=H).get_json()
     assert r["plans"] == ["Beginner routine"]
-    assert c.delete("/api/plans?name=Beginner%20routine", headers=H).status_code == 400
     # resetting the beginner plan leaves other workouts alone
     c.post("/api/plans", json={"name": "Keep me", "copy_from": "Beginner routine"}, headers=H)
     c.post("/api/routine/template", headers=H)

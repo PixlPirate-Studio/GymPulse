@@ -1136,19 +1136,21 @@ const actions = {
   admin() { openPage(pageAdmin); },
   'pw-sheet'() { pwSheet(); },
   'reset-sheet'() {
-    sheet('<h2 class="title" style="font-size:22px">Start fresh</h2><p class="sub" style="margin-bottom:14px">Pick what to clear. This only affects your account and cannot be undone. Your saved workouts, settings and friends stay.</p>' +
+    sheet('<h2 class="title" style="font-size:22px">Start fresh</h2><p class="sub" style="margin-bottom:14px">Pick what to clear. This only affects your account and cannot be undone. Your settings and friends always stay.</p>' +
       '<label class="check" style="margin-bottom:12px"><input type="checkbox" id="rs-w" checked> <span><b>Workout history and badges</b><br><span class="small muted">Past workouts, personal bests, streak, badges and your activity posts</span></span></label>' +
+      '<label class="check" style="margin-bottom:12px"><input type="checkbox" id="rs-p"> <span><b>Saved workouts</b><br><span class="small muted">Every workout you built and its exercises. You get one blank workout to start over with.</span></span></label>' +
       '<label class="check" style="margin-bottom:12px"><input type="checkbox" id="rs-f"> <span><b>Food and water</b><br><span class="small muted">Everything in your food diary</span></span></label>' +
       '<label class="check" style="margin-bottom:14px"><input type="checkbox" id="rs-b"> <span><b>Weight and measurements</b><br><span class="small muted">Weigh-ins and body measurements</span></span></label>' +
       '<button class="btn danger block" data-a="reset-go">Clear selected</button>');
   },
   async 'reset-go'() {
-    const what = [['rs-w', 'workouts'], ['rs-f', 'food'], ['rs-b', 'body']].filter((x) => $('#' + x[0]) && $('#' + x[0]).checked).map((x) => x[1]);
+    const what = [['rs-w', 'workouts'], ['rs-p', 'plans'], ['rs-f', 'food'], ['rs-b', 'body']].filter((x) => $('#' + x[0]) && $('#' + x[0]).checked).map((x) => x[1]);
     if (!what.length) return toast('Tick at least one thing to clear.');
     if (!confirm('Clear the selected data? This cannot be undone.')) return;
     try {
       await POST('/api/reset', { what });
       if (what.indexOf('workouts') >= 0) { S.doc = null; persistDoc(); bindDoc(); stopTimer(); }
+      if (what.indexOf('plans') >= 0) { const rt = await GET('/api/routine'); S.routine = rt.routine; S.plans = rt.plans; setPlan(rt.plans[0]); }
       clearCache(); closeSheet(); toast('All clear. Fresh start!'); go('today');
     } catch (e) { fail(e); }
   },
@@ -1271,7 +1273,7 @@ const actions = {
   'plan-copy'() { newPlanSheet(true); },
   async 'plan-create'() { try { const name = val('pn-name').trim(); await POST('/api/plans', { name, copy_from: $('#pn-copy').checked ? S.plan : '' }); setPlan(name); closeSheet(); toast('Workout created. Add your exercises.'); refreshAfterEx(); } catch (e) { fail(e); } },
   async 'plan-rename'() { const n = prompt('New name for this workout:', S.plan); if (n && n.trim() && n.trim() !== S.plan) { try { await PUT('/api/plans', { old: S.plan, new: n.trim() }); setPlan(n.trim()); refreshAfterEx(); } catch (e) { fail(e); } } },
-  async 'plan-delete'() { if (!confirm('Delete the workout "' + S.plan + '" and all its exercises?')) return; try { const r = await DEL('/api/plans?name=' + encodeURIComponent(S.plan)); setPlan(r.plans[0]); refreshAfterEx(); } catch (e) { fail(e); } },
+  async 'plan-delete'() { const last = S.plans.length <= 1; if (!confirm('Delete the workout "' + S.plan + '" and all its exercises?' + (last ? ' It\'s your only one, so you\'ll get a blank workout to build from.' : ''))) return; try { const r = await DEL('/api/plans?name=' + encodeURIComponent(S.plan)); S.plans = r.plans; S.routine = r.routine; setPlan(r.plans[0]); toast(last ? 'Deleted. Here\'s a blank workout to start fresh.' : 'Workout deleted.'); refreshAfterEx(); } catch (e) { fail(e); } },
   'nu-role'(el) { nuRole = el.dataset.r; document.querySelectorAll('#nu-role button').forEach((b) => b.classList.toggle('on', b === el)); },
   async 'fsrc-save'() {
     const b = {}; const u = val('fs-usda').trim(), i = val('fs-id').trim(), c = val('fs-sec').trim();
