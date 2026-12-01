@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS app_settings(
   value TEXT NOT NULL DEFAULT ''
 );
 """
-MIGRATIONS = (("foods", "ext_id", "TEXT"), ("foods", "portions", "TEXT DEFAULT ''"))
+MIGRATIONS = (("foods", "ext_id", "TEXT"), ("foods", "portions", "TEXT DEFAULT ''"), ("foods", "package_g", "REAL"))
 NUTS = ("calories", "protein", "carbs", "fat", "fiber", "sugar", "sodium")
 HERE = os.path.dirname(os.path.abspath(__file__))
 UA = "GymPulse (self-hosted fitness tracker)"
@@ -51,7 +51,41 @@ def _n(v, hi=100000):
     return max(0.0, min(hi, v))
 
 
+# ---------------------------------------------------------------- sizes
+def weight_g(t):
+    """Grams in text like "12 oz (340 g)", "340g", "1 lb", "16 OZ/453.6 G", "1.5 kg". 0 when there is no weight."""
+    t = (t or "").lower()
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:g|gr|grams?)\b", t)
+    if m:
+        return float(m.group(1))
+    m = re.search(r"(\d+(?:\.\d+)?)\s*kg\b", t)
+    if m:
+        return float(m.group(1)) * 1000
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:lb|lbs|pounds?)\b", t)
+    if m:
+        return float(m.group(1)) * 453.592
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:oz|ounces?)\b", t)
+    if m and not re.search(r"fl\.?\s*oz", t):
+        return float(m.group(1)) * 28.3495
+    return 0.0
+
+
+def with_grams(label, grams):
+    """'1 cup' + 85 -> '1 cup (85 g)' so the app can offer ounces, pounds and whole packages."""
+    label = (label or "").strip()
+    if grams and not weight_g(label):
+        return ("%s (%g g)" % (label or "1 serving", round(grams))).strip()[:60]
+    return label[:60]
+
+
 # ---------------------------------------------------------------- Open Food Facts
+def off_package(p):
+    q = _n(p.get("product_quantity"), 50000)
+    if q and (p.get("product_quantity_unit") or "g").lower() in ("g", "ml"):
+        return q
+    return weight_g(p.get("quantity")) or None
+
+
 def off_parse(p):
     n = p.get("nutriments") or {}
     kcal = n.get("energy-kcal_100g")
@@ -62,18 +96,18 @@ def off_parse(p):
         return None
     grams = _n(p.get("serving_quantity"), 5000)
     k = grams / 100.0 if grams else 1.0
-    serving = (p.get("serving_size") or "").strip()[:60] if grams else "100 g"
+    serving = with_grams(p.get("serving_size"), grams) if grams else "100 g"
     f = {"name": name[:90], "brand": (p.get("brands") or "").split(",")[0].strip()[:60], "serving": serving or "100 g",
          "calories": round(_n(kcal) * k, 1), "protein": round(_n(n.get("proteins_100g")) * k, 1),
          "carbs": round(_n(n.get("carbohydrates_100g")) * k, 1), "fat": round(_n(n.get("fat_100g")) * k, 1),
          "fiber": round(_n(n.get("fiber_100g")) * k, 1), "sugar": round(_n(n.get("sugars_100g")) * k, 1),
-         "sodium": round(_n(n.get("sodium_100g")) * 1000 * k), "portions": []}
+         "sodium": round(_n(n.get("sodium_100g")) * 1000 * k), "portions": [], "package_g": off_package(p)}
     if grams:
         f["portions"] = [["100 g", round(100.0 / grams, 4)]]
     return f
 
 
-OFF_FIELDS = "code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity"
+OFF_FIELDS = "code,product_name,product_name_en,brands,nutriments,serving_size,serving_quantity,product_quantity,product_quantity_unit,quantity"
 
 
 def off_rows(products):
@@ -145,7 +179,7 @@ def fdc_parse(f):
     if name.isupper():
         name = name.title()
     out = {"name": name[:90], "brand": brand.title()[:60] if brand.isupper() else brand[:60], "serving": base_label,
-           "portions": portions}
+           "portions": portions, "package_g": weight_g(f.get("packageWeight")) or None}
     for key in NUTS:
         out[key] = round(vals.get(key, 0) * k, 1) if key != "sodium" else round(vals.get(key, 0) * k)
     return out
@@ -252,12 +286,16 @@ def fs_detail(fid, cfg):
 
     def cal(s):
         return _n(s.get("calories")) or 0.0001
+
+    def lab(s, n=60):
+        g = _n(s.get("metric_serving_amount")) if (s.get("metric_serving_unit") or "g").lower() == "g" else 0
+        return with_grams(s.get("serving_description") or "1 serving", g)[:n]
     out = {"name": food.get("food_name", "")[:90], "brand": (food.get("brand_name") or "")[:60],
-           "serving": (base.get("serving_description") or "1 serving")[:60],
+           "serving": lab(base),
            "calories": _n(base.get("calories")), "protein": _n(base.get("protein")), "carbs": _n(base.get("carbohydrate")),
            "fat": _n(base.get("fat")), "fiber": _n(base.get("fiber")), "sugar": _n(base.get("sugar")),
            "sodium": round(_n(base.get("sodium"))),
-           "portions": [[(s.get("serving_description") or "")[:50], round(cal(s) / cal(base), 4)]
+           "portions": [[lab(s, 50), round(cal(s) / cal(base), 4)]
                         for s in sv[:8] if s is not base and s.get("serving_description")]}
     return out
 
@@ -374,6 +412,10 @@ def register(app, h):
         f = dict(hit[1])
         old = one("SELECT * FROM foods WHERE ext_id=?", (key,))
         if old:
+            if f.get("package_g") and not old.get("package_g"):
+                db().execute("UPDATE foods SET package_g=?, serving=? WHERE id=?", (f["package_g"], f["serving"], old["id"]))
+                db().commit()
+                old = one("SELECT * FROM foods WHERE id=?", (old["id"],))
             return jsonify({"food": old})
         src = key.split(":", 1)[0]
         if src in app.online_detail:
@@ -384,11 +426,11 @@ def register(app, h):
             except Exception as e:
                 app.logger.info("Food detail %s failed: %s", key, e)
         cur = db().execute(
-            "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,fiber,sugar,sodium,source,barcode,ext_id,portions) "
-            "VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,fiber,sugar,sodium,source,barcode,ext_id,portions,package_g) "
+            "VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (f["name"], f.get("brand", ""), f["serving"], f["calories"], f["protein"], f["carbs"], f["fat"],
              f.get("fiber", 0), f.get("sugar", 0), f.get("sodium", 0), f["source"], f.get("barcode"), key,
-             json.dumps(f.get("portions") or [])))
+             json.dumps(f.get("portions") or []), f.get("package_g")))
         db().commit()
         return jsonify({"food": one("SELECT * FROM foods WHERE id=?", (cur.lastrowid,))})
 

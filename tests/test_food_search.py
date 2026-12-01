@@ -146,3 +146,16 @@ def test_off_falls_back_to_new_search(monkeypatch):
         return {"hits": [{"code": "1", "product_name": "Apple Chips", "nutriments": {"energy-kcal_100g": 500}}]}
     monkeypatch.setattr(food_search, "_get", fake_get)
     assert food_search.off_search("apple", {})[0]["name"] == "Apple Chips"
+
+
+def test_package_size_kept(app):
+    c = client(app); setup_admin(c)
+    f = food_search.off_parse({"product_name": "Riced Cauliflower", "serving_size": "1 cup", "serving_quantity": 85,
+                               "quantity": "12 oz (340 g)", "nutriments": {"energy-kcal_100g": 25}})
+    assert f["serving"] == "1 cup (85 g)" and f["package_g"] == 340
+    f.update(key="off:1", source="off", barcode="1")
+    app.online_providers = {"off": lambda q, cfg: [f]}
+    k = c.get("/api/foods/online?q=riced").get_json()["foods"][0]["key"]
+    food = c.post("/api/foods/online/save", json={"key": k}, headers=H).get_json()["food"]
+    assert food["package_g"] == 340
+    assert food_search.weight_g("16 OZ/453.6 G") == 453.6 and food_search.weight_g("8 fl oz") == 0

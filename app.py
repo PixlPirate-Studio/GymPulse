@@ -1149,30 +1149,16 @@ def create_app():
     def fetch_off(code):
         """Look one barcode up on Open Food Facts. Returns a dict or None."""
         url = ("https://world.openfoodfacts.org/api/v2/product/" + urllib.parse.quote(code) +
-               ".json?fields=product_name,brands,nutriments,serving_size,serving_quantity")
+               ".json?fields=" + food_search.OFF_FIELDS)
         req = urllib.request.Request(url, headers={"User-Agent": "GymPulse/%s (self-hosted)" % APP_VERSION})
         with urllib.request.urlopen(req, timeout=6) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         if data.get("status") != 1:
             return None
-        p = data.get("product") or {}
-        n = p.get("nutriments") or {}
-        grams = num(p.get("serving_quantity"), 1, 5000)
-        factor = (grams / 100.0) if grams else 1.0
-        serving = (p.get("serving_size") or "").strip() or "100 g"
-        if not grams:
-            serving = "100 g"
-        kcal = num(n.get("energy-kcal_100g"), 0, 1000)
-        if kcal is None or not p.get("product_name"):
-            return None
-        return {"name": p["product_name"][:90], "brand": (p.get("brands") or "")[:60], "serving": serving[:60],
-                "calories": round(kcal * factor, 1),
-                "protein": round((num(n.get("proteins_100g"), 0, 100, 0)) * factor, 1),
-                "carbs": round((num(n.get("carbohydrates_100g"), 0, 100, 0)) * factor, 1),
-                "fat": round((num(n.get("fat_100g"), 0, 100, 0)) * factor, 1),
-                "fiber": round((num(n.get("fiber_100g"), 0, 100, 0)) * factor, 1),
-                "sugar": round((num(n.get("sugars_100g"), 0, 100, 0)) * factor, 1),
-                "sodium": round((num(n.get("sodium_100g"), 0, 100, 0)) * 1000 * factor)}
+        f = food_search.off_parse(data.get("product") or {})
+        if f:
+            f.pop("portions", None)
+        return f
 
     app.fetch_off = fetch_off  # lets the tests swap in a fake
 
@@ -1191,10 +1177,11 @@ def create_app():
         if not found:
             return err("That barcode wasn't found. You can add the food yourself.", 404)
         cur = db().execute(
-            "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,fiber,sugar,sodium,source,barcode) "
-            "VALUES(NULL,?,?,?,?,?,?,?,?,?,?, 'off', ?)",
+            "INSERT INTO foods(owner_id,name,brand,serving,calories,protein,carbs,fat,fiber,sugar,sodium,source,barcode,package_g) "
+            "VALUES(NULL,?,?,?,?,?,?,?,?,?,?, 'off', ?, ?)",
             (found["name"], found["brand"], found["serving"], found["calories"], found["protein"],
-             found["carbs"], found["fat"], found.get("fiber", 0), found.get("sugar", 0), found.get("sodium", 0), code))
+             found["carbs"], found["fat"], found.get("fiber", 0), found.get("sugar", 0), found.get("sodium", 0), code,
+             found.get("package_g")))
         db().commit()
         return jsonify({"food": one("SELECT * FROM foods WHERE id=?", (cur.lastrowid,))})
 
