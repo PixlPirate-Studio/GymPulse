@@ -893,3 +893,12 @@ input[type=date]::-webkit-datetime-edit,input[type=time]::-webkit-datetime-edit{
 .dex{padding:8px 0;border-top:1px solid var(--border)}
 .dex b{display:block;font-size:15px;color:var(--text)}.dex>span,.dex .grow>span{display:block;font-size:13px;color:var(--muted)}.dex .grow{color:var(--text)}
 input.filled{border-color:var(--lime)}
+
+/* Anything that removes or deletes something: flat red, same in light and dark */
+:root{--red:#E5484D}
+.btn.danger,.btn.danger.alt,
+.btn[data-a$="-del"],.btn[data-a$="-del2"],.btn[data-a$="-delete"],.btn[data-a$="-del-go"],
+.btn[data-a="friend-remove"],.btn[data-a="gr-clear"],.btn[data-a="rd-photo-x"],.btn[data-a="reset-go"]{background:var(--red)!important;color:#fff!important;border:0!important}
+.sq[data-a$="-del"],.sq[data-a$="-x"],.sq[aria-label^="Delete"],.sq[aria-label^="Remove"]{background:var(--red)!important;color:#fff!important;border:0!important}
+.sq[data-a$="-del"] .ic,.sq[data-a$="-x"] .ic{stroke:#fff}
+.linkbtn[data-a$="-del"],.linkbtn[data-a$="-del2"],.linkbtn[data-a="rd-photo-x"],a[data-a$="-del"]{color:var(--red)!important}
