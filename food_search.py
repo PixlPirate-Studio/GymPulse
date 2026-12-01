@@ -412,7 +412,7 @@ def register(app, h):
         f = dict(hit[1])
         old = one("SELECT * FROM foods WHERE ext_id=?", (key,))
         if old:
-            if f.get("package_g") and not old.get("package_g"):
+            if f.get("package_g") and not old.get("package_g") and not old.get("package_servings"):
                 db().execute("UPDATE foods SET package_g=?, serving=? WHERE id=?", (f["package_g"], f["serving"], old["id"]))
                 db().commit()
                 old = one("SELECT * FROM foods WHERE id=?", (old["id"],))
@@ -475,6 +475,26 @@ def register(app, h):
                                          "key not accepted" if "403" in msg or "401" in msg or "invalid_client" in msg
                                          else "too many searches, try later" if "429" in msg else msg[:80])
         return jsonify(out)
+
+    @app.put("/api/foods/<int:fid>")
+    @login_required()
+    def api_food_fix(fid):
+        """Correct a food's numbers from the package. Shared foods are fixed for everyone on this server."""
+        f = one("SELECT * FROM foods WHERE id=?", (fid,))
+        if not f or (f["owner_id"] is not None and f["owner_id"] != g.user["id"]):
+            return err("Not found.", 404)
+        b, num = body(), h.num
+        name, cal = text(b.get("name"), 90), num(b.get("calories"), 0, 5000, None)
+        if not name or cal is None:
+            return err("Please enter a name and the calories.")
+        vals = (name, text(b.get("serving"), 60) or "1 serving", cal, num(b.get("protein"), 0, 500, 0),
+                num(b.get("carbs"), 0, 800, 0), num(b.get("fat"), 0, 500, 0), num(b.get("fiber"), 0, 300, 0),
+                num(b.get("sugar"), 0, 800, 0), num(b.get("sodium"), 0, 20000, 0),
+                num(b.get("package_servings"), 0.1, 500, None))
+        db().execute("UPDATE foods SET name=?, serving=?, calories=?, protein=?, carbs=?, fat=?, fiber=?, sugar=?, sodium=?, "
+                     "package_servings=?, package_g=NULL, portions='' WHERE id=?", vals + (fid,))
+        db().commit()
+        return jsonify({"food": one("SELECT * FROM foods WHERE id=?", (fid,))})
 
     @app.put("/api/foods/<int:fid>/package")
     @login_required()

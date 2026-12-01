@@ -171,3 +171,19 @@ def test_servings_per_package(app):
     pat = add_user(c, "pat")
     assert pat.put("/api/foods/%d/package" % f["id"], json={"servings": 2}, headers=H).status_code == 404   # someone else's food
     assert c.put("/api/foods/%d/package" % f["id"], json={"servings": 0}, headers=H).status_code == 400
+
+
+def test_fix_food(app):
+    c = client(app); setup_admin(c)
+    pat = add_user(c, "pat")
+    app.online_providers = {"off": lambda q, cfg: [dict(fake("off", "Sweet Potatoes", 50), package_g=340)]}
+    k = c.get("/api/foods/online?q=sweet").get_json()["foods"][0]["key"]
+    food = c.post("/api/foods/online/save", json={"key": k}, headers=H).get_json()["food"]
+    r = pat.put("/api/foods/%d" % food["id"], json={"name": "Sweet Potatoes", "serving": "1 cup (85 g)", "calories": 90,
+                                                   "package_servings": 3}, headers=H).get_json()["food"]
+    assert r["calories"] == 90 and r["package_servings"] == 3 and r["package_g"] is None
+    # searching again gives everyone the fixed copy
+    again = c.post("/api/foods/online/save", json={"key": k}, headers=H).get_json()["food"]
+    assert again["calories"] == 90 and again["package_g"] is None and again["serving"] == "1 cup (85 g)"
+    mine = pat.post("/api/foods", json={"name": "Mine", "calories": 10}, headers=H).get_json()["food"]
+    assert c.put("/api/foods/%d" % mine["id"], json={"name": "x", "calories": 1}, headers=H).status_code == 404

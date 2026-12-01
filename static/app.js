@@ -840,13 +840,15 @@ function pickFood(el) {
     por = por.filter((p) => !/^(100 g|1 oz \(28 g\))$/.test(p[0]));
     por.push(['ounces (oz)', 28.3495 / gs], ['pounds (lb)', 453.592 / gs], ['grams (g)', 1 / gs]);
   }
-  por.splice(1, 0, pkg ? ['whole package (' + (Math.round(pkg * 10) / 10) + ' servings)', pkg] : ['whole package', 'ask']);
+  por.splice(1, 0, ['whole package', pkg || 'ask']);
   const sel = rec ? 1 : 0;     // recipes usually use the whole bag
   const facts = () => { const k = (parseFloat(val('srv')) || 0) * portionRatio(); return '<div class="facts">' + NUT.map((n) => '<div><span>' + n[1] + '</span><b>' + nfmt((f[n[0]] || 0) * k) + (n[3] === 'cal' ? '' : ' ' + n[3]) + '</b></div>').join('') + '</div>'; };
   sheet('<div class="row between gap8" style="align-items:flex-start"><h2 class="title" style="font-size:22px">' + esc(d.name) + '</h2>' + ext('favBtn', d.id) + '</div><p class="sub" style="margin-bottom:14px">1 serving = ' + esc(d.serving) + (f.brand && f.brand !== 'USDA' ? ' · ' + esc(f.brand) : '') + '</p>' +
     '<div class="two"><div class="field"><label>' + (rec ? 'How much did you use?' : 'How many?') + '</label><input id="srv" class="inputmono" type="number" step="0.25" inputmode="decimal" value="1"></div><div class="field"><label>Measured in</label><select id="srv-por" style="font-weight:700">' + por.map((p, i) => '<option value="' + (p[1] === 'ask' ? 'ask' : +p[1]) + '"' + (i === sel ? ' selected' : '') + '>' + esc(p[0]) + '</option>').join('') + '</select></div></div>' +
     '<div class="field" id="pkg-ask" hidden><label>Servings in one package</label><input id="srv-pkgn" class="inputmono" type="number" step="0.5" inputmode="decimal" placeholder="e.g. 4.5"><div class="small muted" style="margin-top:6px;line-height:1.45">It\'s at the top of the label: "about 4.5 servings per container". GymPulse remembers it for next time.</div></div>' +
+    (pkg ? '<p class="small muted" style="margin:-4px 0 10px;line-height:1.45">Whole package = ' + (Math.round(pkg * 10) / 10) + ' servings' + (+f.package_servings ? '' : ' (' + fmtWeight(+f.package_g) + ' bag ÷ ' + (Math.round(gs)) + ' g per serving)') + '.</p>' : '') +
     '<div id="srv-facts"></div>' +
+    '<button class="linkbtn" data-a="food-fix" data-id="' + d.id + '" style="margin:-4px 0 10px;padding:0">Numbers don\'t match your package? Fix them</button>' +
     '<button class="btn block" data-a="confirm-food" data-id="' + d.id + '">' + (addCtx.mode === 'recipe' ? 'Add to recipe' : 'Add to ' + esc(addCtx.meal)) + '</button>' +
     (d.own ? '<button class="btn danger block" style="margin-top:10px" data-a="food-del" data-id="' + d.id + '">Delete this food</button>' : ''));
   const upd = () => {
@@ -862,6 +864,18 @@ function portionRatio() {
   const p = $('#srv-por'); if (!p) return 1;
   if (p.value === 'ask') return parseFloat(val('srv-pkgn')) || 0;
   return parseFloat(p.value) || 1;
+}
+// Correct a food from its package. Same field ids as "Create your own food", so the label photo reader fills it too.
+function fixFoodSheet(f) {
+  const v = (x) => (x === null || x === undefined ? '' : esc(String(Math.round(x * 10) / 10)));
+  const pkg = +f.package_servings || (gramsOf(f.serving) > 0 && +f.package_g > 0 ? Math.round(+f.package_g / gramsOf(f.serving) * 10) / 10 : '');
+  sheet('<h2 class="title" style="font-size:22px">Fix this food</h2><p class="sub" style="margin-bottom:14px">Copy the numbers from your package' + (f.owner_id ? '' : '. This fixes it for everyone on your GymPulse') + '.</p>' + ext('labelBtn') +
+    '<div class="field"><label>Name</label><input id="cf-name" value="' + esc(f.name) + '"></div><div class="field"><label>Serving size (like "1 cup (85 g)")</label><input id="cf-serv" value="' + esc(f.serving) + '"></div>' +
+    '<div class="two"><div class="field"><label>Calories</label><input id="cf-cal" class="inputmono" type="number" inputmode="decimal" value="' + v(f.calories) + '"></div><div class="field"><label>Protein (g)</label><input id="cf-pro" class="inputmono" type="number" inputmode="decimal" value="' + v(f.protein) + '"></div></div>' +
+    '<div class="two"><div class="field"><label>Carbs (g)</label><input id="cf-carb" class="inputmono" type="number" inputmode="decimal" value="' + v(f.carbs) + '"></div><div class="field"><label>Fat (g)</label><input id="cf-fat" class="inputmono" type="number" inputmode="decimal" value="' + v(f.fat) + '"></div></div>' +
+    '<div class="two"><div class="field"><label>Fiber (g)</label><input id="cf-fib" class="inputmono" type="number" inputmode="decimal" value="' + v(f.fiber) + '"></div><div class="field"><label>Sugar (g)</label><input id="cf-sug" class="inputmono" type="number" inputmode="decimal" value="' + v(f.sugar) + '"></div></div>' +
+    '<div class="two"><div class="field"><label>Sodium (mg)</label><input id="cf-sod" class="inputmono" type="number" inputmode="decimal" value="' + v(f.sodium) + '"></div><div class="field"><label>Servings per package</label><input id="cf-pkg" class="inputmono" type="number" step="0.5" inputmode="decimal" value="' + pkg + '"></div></div>' +
+    '<button class="btn block" data-a="fix-save" data-id="' + f.id + '">Save the fix</button>');
 }
 function afterFoodAdded() {
   if (addCtx.ret) { const r = addCtx.ret; S.pageFn = r; return r(); }
@@ -1237,6 +1251,14 @@ const actions = {
   fscope(el) { addCtx.scope = el.dataset.s; document.querySelectorAll('[data-a=fscope]').forEach((b) => b.classList.toggle('on', b === el)); runFoodSearch(); },
   'barcode-toggle'() { const c = $('#barcard'); if (c) { c.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = $('#fbar'); if (i) i.focus(); } },
   'pick-food'(el) { pickFood(el); },
+  'food-fix'(el) { const f = FOODS[el.dataset.id]; if (f) fixFoodSheet(f); },
+  async 'fix-save'(el) {
+    try {
+      const r = await PUT('/api/foods/' + el.dataset.id, { name: val('cf-name'), serving: val('cf-serv'), calories: val('cf-cal'), protein: val('cf-pro'), carbs: val('cf-carb'), fat: val('cf-fat'), fiber: val('cf-fib'), sugar: val('cf-sug'), sodium: val('cf-sod'), package_servings: val('cf-pkg') || null });
+      FOODS[r.food.id] = r.food; toast('Fixed. Thanks!');
+      pickFood({ dataset: { id: r.food.id, name: r.food.name, serving: r.food.serving, own: r.food.owner_id && S.me && r.food.owner_id === S.me.id ? 1 : '' } });
+    } catch (e) { fail(e); }
+  },
   async 'pick-net'(el) {
     if (el.dataset.busy) return; el.dataset.busy = 1; el.style.opacity = .6;
     try {
