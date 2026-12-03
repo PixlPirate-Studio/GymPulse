@@ -463,9 +463,8 @@ X.todayCard = (c) => {
   const worked = p && (p.week.days.find((x) => x.date === todayStr()) || {}).worked;
   const meals = {}; ((c.dy && c.dy.entries) || []).forEach((e) => { meals[e.meal] = 1; });
   const steps = [];
+  // only things still left to do; once done, they drop off (the card disappears when nothing is left)
   if (!worked && !c.restDay && c.list.length) steps.push(['💪', 'Do today\'s workout', esc(S.plan), '<button class="btn sm" data-a="start-workout">Start</button>']);
-  else if (worked) steps.push(['✅', 'Workout done', 'Great job today!', '']);
-  else if (c.restDay) steps.push(['😌', 'Rest day', 'Recovery helps you get stronger.', '']);
   const mealDue = hr >= 19 ? 'dinner' : hr >= 13 ? 'lunch' : hr >= 9 ? 'breakfast' : null;
   if (mealDue && !meals[mealDue]) steps.push(['🍽️', 'Log your ' + mealDue, 'Takes about a minute', '<button class="btn sm alt" data-a="add-food" data-meal="' + mealDue + '">Log</button>']);
   if (!steps.length) return '';
