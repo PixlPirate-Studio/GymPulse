@@ -294,3 +294,218 @@ actions['qw-save'] = async () => {
   } catch (e) { fail(e); }
 };
 })();
+
+// ---------------------------------------------------------------- easy for new people:
+// simple mode, welcome walkthrough, gym machine photos, "next up", today's next step,
+// food reminder, family weekly goal and first-time tips.
+(function () {
+const G = window.GP; if (!G) return;
+const { S, actions, GET, POST, PUT, DEL, toast, fail, val, esc, I, sheet, closeSheet, todayStr, $ } = G;
+const X = window.GPX;
+const DAYN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const tz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (e) { return 'UTC'; } };
+S.ui = S.ui || { simple: true, tips: null, welcomed: true };
+S.mph = S.mph || {};
+
+async function loadUi() {
+  try { S.ui = await GET('/api/ui-prefs', { quiet: true }); } catch (e) { return; }
+  document.body.classList.toggle('simple', !!S.ui.simple);
+  try { S.mph = (await GET('/api/machine-photos', { quiet: true })).photos || {}; } catch (e) {}
+  if (!S.ui.welcomed) maybeWelcome();
+  else if (!$('#sheet') && !$('#page') && G.refreshView) G.refreshView();     // show any first-time tip
+}
+X.boot = () => { loadUi(); return ''; };
+const savePrefs = async (b) => { try { S.ui = await PUT('/api/ui-prefs', b, { quiet: true }); document.body.classList.toggle('simple', !!S.ui.simple); } catch (e) {} };
+
+// ---------- first-time tips (each shows once) ----------
+const TIPS = {
+  today: ['This is your home page', 'Your rings show today\'s workout, food and water. The card below tells you the next thing to do.'],
+  train: ['Your workouts live here', 'Pick a workout and tap Start. While you\'re working out, this tab becomes your live workout.'],
+  workout: ['How a workout works', 'Do the exercise, then tap Set 1, type your weight and reps, and Save. Your rest timer starts by itself.'],
+  food: ['Log what you eat', 'Tap a meal\'s + and search for the food, scan a barcode, or snap the nutrition label.'],
+  friends: ['Cheer each other on', 'See what your family did this week and react or comment on their workouts.'],
+  me: ['All about you', 'Progress has your charts, calendar and photos. Settings has reminders and Simple mode.']
+};
+X.tip = (k) => {
+  if (!S.ui || !S.ui.tips || S.ui.tips.indexOf(k) >= 0 || !TIPS[k] || !S.ui.welcomed) return '';
+  return '<div class="tipcard" id="tip-' + k + '"><div class="grow"><b>' + TIPS[k][0] + '</b><p>' + TIPS[k][1] + '</p></div><button class="btn sm" data-a="tip-ok" data-k="' + k + '">Got it</button></div>';
+};
+actions['tip-ok'] = (el) => { const k = el.dataset.k, c = $('#tip-' + k); if (c) c.remove(); S.ui.tips = (S.ui.tips || []).concat([k]); savePrefs({ tip: k }); };
+
+// ---------- welcome walkthrough ----------
+let W = null;
+async function maybeWelcome() {
+  if (W || $('#sheet')) return;
+  try {
+    const p = await GET('/api/progress?today=' + todayStr(), { quiet: true });
+    if (p.total_sessions > 0 || (p.weights && p.weights.length)) { savePrefs({ welcomed: true }); return; }     // already using the app
+  } catch (e) { return; }
+  W = { step: 0, goal: 'move', level: 0, days: [0, 2, 4], minutes: 30, remind: true, at: '17:00', food: true };
+  paintWelcome();
+}
+X.welcomeCheck = () => '';
+function paintWelcome() {
+  const opt = (k, v, label, sub) => '<button class="wopt' + (W[k] === v ? ' on' : '') + '" data-a="w-set" data-k="' + k + '" data-v="' + v + '"><b>' + label + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</button>';
+  const first = esc(((S.me && (S.me.display_name || S.me.name)) || '').split(' ')[0]);
+  const steps = [
+    () => '<h2 class="title" style="font-size:26px">Welcome' + (first ? ', ' + first : '') + '!</h2><p class="sub" style="margin:6px 0 16px">A few quick questions and GymPulse builds your workout and daily goals. About a minute.</p>' +
+      '<div class="flabel">What\'s your main goal?</div>' + opt('goal', 'lose', 'Lose weight', 'Eat a little less and move more') + opt('goal', 'strong', 'Get stronger', 'Build muscle with the machines') + opt('goal', 'move', 'Feel better and move more', 'Build a habit you can keep'),
+    () => '<h2 class="title" style="font-size:24px">How much gym experience?</h2><div style="height:12px"></div>' + opt('level', 0, 'I\'m brand new', 'Seated machines, light weight, lots of rest') + opt('level', 1, 'I\'ve done a little', 'You know the basics') + opt('level', 2, 'I\'m comfortable', 'A few months of steady workouts'),
+    () => '<h2 class="title" style="font-size:24px">When can you go?</h2><p class="sub" style="margin:6px 0 12px">Pick your gym days. Two or three is a great start.</p>' +
+      '<div class="wdays">' + DAYN.map((d, i) => '<button data-a="w-day" data-i="' + i + '" class="' + (W.days.indexOf(i) >= 0 ? 'on' : '') + '">' + d + '</button>').join('') + '</div>' +
+      '<div class="flabel" style="margin-top:16px">How long each time?</div><div class="seg">' + [20, 30, 45, 60].map((m) => '<button data-a="w-set" data-k="minutes" data-v="' + m + '" class="' + (W.minutes === m ? 'on' : '') + '">' + m + ' min</button>').join('') + '</div>',
+    () => '<h2 class="title" style="font-size:24px">About you</h2><p class="sub" style="margin:6px 0 12px">Optional, but it makes your calorie goal fit you. Only you can see this.</p>' +
+      '<div class="two"><div class="field"><label>Height</label><div class="row gap6"><input id="w-ft" class="inputmono" type="number" inputmode="numeric" placeholder="ft" value="' + (W.ft || '') + '"><input id="w-in" class="inputmono" type="number" inputmode="numeric" placeholder="in" value="' + (W.inch || '') + '"></div></div>' +
+      '<div class="field"><label>Weight (lb)</label><input id="w-wt" class="inputmono" type="number" inputmode="decimal" value="' + (W.wt || '') + '"></div></div>' +
+      '<div class="two"><div class="field"><label>Age</label><input id="w-age" class="inputmono" type="number" inputmode="numeric" value="' + (W.age || '') + '"></div>' +
+      '<div class="field"><label>Sex (for the math)</label><select id="w-sex"><option value="">Skip</option><option value="female"' + (W.sex === 'female' ? ' selected' : '') + '>Female</option><option value="male"' + (W.sex === 'male' ? ' selected' : '') + '>Male</option></select></div></div>' +
+      (W.goal === 'lose' ? '<div class="field"><label>Goal weight (lb)</label><input id="w-goal" class="inputmono" type="number" inputmode="decimal" value="' + (W.gw || '') + '"></div>' : ''),
+    () => '<h2 class="title" style="font-size:24px">Reminders</h2><p class="sub" style="margin:6px 0 14px">A gentle buzz so it becomes a habit. You can change these in Settings.</p>' +
+      '<label class="wrem"><input type="checkbox" id="w-rem"' + (W.remind ? ' checked' : '') + '><span class="grow"><b>On my gym days</b><span>"Your workout is ready"</span></span><input id="w-at" type="time" value="' + W.at + '"></label>' +
+      '<label class="wrem"><input type="checkbox" id="w-food"' + (W.food ? ' checked' : '') + '><span class="grow"><b>If I forget to log food</b><span>Only on days with nothing logged</span></span><input id="w-fat" type="time" value="19:30"></label>' +
+      '<p class="small muted" style="margin-top:8px;line-height:1.5">On iPhone, reminders need GymPulse added to your Home Screen and alerts allowed (Settings).</p>'
+  ];
+  const last = W.step === steps.length - 1;
+  sheet('<div class="wsteps">' + steps.map((x, i) => '<i class="' + (i <= W.step ? 'on' : '') + '"></i>').join('') + '</div>' + steps[W.step]() +
+    '<div class="row gap8" style="margin-top:16px">' + (W.step ? '<button class="btn alt" style="flex:1" data-a="w-back">Back</button>' : '') +
+    '<button class="btn" style="flex:2" data-a="' + (last ? 'w-done' : 'w-next') + '">' + (last ? 'Build my plan' : 'Next') + '</button></div>' +
+    '<button class="linkbtn" data-a="w-skip" style="margin:12px auto 0;display:block">Skip for now</button><span data-a="scan-close" hidden></span>');
+}
+function readStep() {
+  if (W.step === 3) { W.ft = val('w-ft'); W.inch = val('w-in'); W.wt = val('w-wt'); W.age = val('w-age'); W.sex = val('w-sex'); W.gw = $('#w-goal') ? val('w-goal') : ''; }
+  if (W.step === 4) { W.remind = $('#w-rem').checked; W.at = val('w-at') || '17:00'; W.food = $('#w-food').checked; W.fat = val('w-fat') || '19:30'; }
+}
+actions['w-set'] = (el) => { const v = el.dataset.v; W[el.dataset.k] = isNaN(+v) ? v : +v; paintWelcome(); };
+actions['w-day'] = (el) => { const i = +el.dataset.i, k = W.days.indexOf(i); if (k >= 0) W.days.splice(k, 1); else W.days.push(i); W.days.sort(); paintWelcome(); };
+actions['w-next'] = () => { readStep(); if (W.step === 2 && !W.days.length) return toast('Pick at least one day.'); W.step++; paintWelcome(); };
+actions['w-back'] = () => { readStep(); W.step--; paintWelcome(); };
+actions['w-skip'] = () => { closeSheet(); W = null; savePrefs({ welcomed: true }); };
+actions['w-done'] = async () => {
+  readStep();
+  const btn = document.querySelector('[data-a=w-done]'); if (btn) { btn.disabled = true; btn.textContent = 'Building…'; }
+  try {
+    const r = await POST('/api/programs/build', { level: W.level, minutes: W.minutes });
+    const days = {}; for (let i = 0; i < 7; i++) days[i] = W.days.indexOf(i) >= 0 ? r.plan : 'rest';
+    await PUT('/api/schedule', { days });
+    const prof = { workouts_per_week: Math.max(1, W.days.length), activity: W.days.length >= 4 ? 'moderate' : 'light' };
+    const ht = (parseFloat(W.ft) || 0) * 12 + (parseFloat(W.inch) || 0);
+    if (ht >= 36) prof.height_in = ht;
+    if (+W.age) prof.age = +W.age;
+    if (W.sex) prof.sex = W.sex;
+    if (+W.gw) prof.goal_weight_lb = +W.gw;
+    await PUT('/api/profile', prof);
+    if (+W.wt) await POST('/api/weight', { weight_lb: +W.wt, date: todayStr() });
+    if (W.remind) await POST('/api/reminders', { days: W.days, at: W.at, tz: tz(), label: 'Workout' }).catch(() => {});
+    await savePrefs({ welcomed: true, remind_food: W.food, food_time: W.fat || '19:30' });
+    PUT('/api/prefs/planner', { tz: tz() }).catch(() => {});
+    G.setPlan(r.plan);
+    closeSheet(); W = null;
+    toast('Your plan is ready: ' + W_name(r.plan));
+    G.go('today');
+  } catch (e) { if (btn) { btn.disabled = false; btn.textContent = 'Build my plan'; } fail(e); }
+};
+const W_name = (p) => p;
+actions['welcome-again'] = () => { W = null; savePrefs({ welcomed: false }).then(() => { W = { step: 0, goal: 'move', level: 0, days: [0, 2, 4], minutes: 30, remind: true, at: '17:00', food: true }; paintWelcome(); }); };
+
+// ---------- photos of the machines at your gym ----------
+const mpKey = (n) => (n || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(machine|the|a)\b/g, ' ').trim().replace(/\s+/g, '-').slice(0, 60);
+const mpImg = (name) => { const k = mpKey(name), v = S.mph[k]; return v ? '/api/machine-photo/' + k + '?v=' + v : ''; };
+X.machinePhoto = (name) => {
+  const src = mpImg(name);
+  return src ? '<div class="mphoto"><img src="' + src + '" alt="' + esc(name) + ' at your gym" loading="lazy"><span class="mptag">At your gym</span><button class="mpchg" data-a="mp-add" data-name="' + esc(name) + '">Change photo</button></div>'
+    : '<button class="mpadd" data-a="mp-add" data-name="' + esc(name) + '">' + I('camera') + ' Add a photo of this machine at your gym</button>';
+};
+actions['mp-add'] = (el) => {
+  let f = $('#mp-file');
+  if (!f) { f = document.createElement('input'); f.type = 'file'; f.accept = 'image/*'; f.id = 'mp-file'; f.hidden = true; document.body.appendChild(f); }
+  f.dataset.name = el.dataset.name; f.value = ''; f.click();
+};
+document.addEventListener('change', async (ev) => {
+  const t = ev.target; if (!t || t.id !== 'mp-file' || !t.files[0]) return;
+  toast('Saving the photo…');
+  try {
+    const fd = new FormData(); fd.append('name', t.dataset.name); fd.append('photo', t.files[0], 'machine.jpg');
+    const res = await fetch('/api/machine-photo', { method: 'POST', headers: { 'X-GymPulse': '1' }, body: fd, credentials: 'same-origin' });
+    const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error(j.error || 'Could not save it.');
+    S.mph[j.key] = j.v; toast('Saved. Everyone will see it on this exercise.'); G.refreshView();
+  } catch (e) { toast(e.message || 'Could not save it.'); }
+});
+const baseHowto = actions.howto;
+actions.howto = async (el) => { await baseHowto(el); const sh = $('#sheet .sheet'); if (sh) { const d = document.createElement('div'); d.innerHTML = X.machinePhoto(el.dataset.name); const h2 = sh.querySelector('h2'); if (h2) h2.after(d); } };
+
+// ---------- next up ----------
+X.nextUp = (done) => {
+  const d = S.doc; if (!d) return '';
+  const left = d.exercises.filter((e) => !e.completed);
+  setTimeout(async () => {
+    if ($('#sheet')) return;
+    if (!left.length) {
+      sheet('<div style="text-align:center"><div style="font-size:44px">🎉</div><h2 class="title" style="font-size:24px">That\'s everything!</h2><p class="sub" style="margin:6px 0 16px">Tap Finish to save your workout.</p></div><button class="btn block" data-a="finish-workout">Finish and save</button>');
+      return;
+    }
+    const after = d.exercises.slice(d.exercises.indexOf(done) + 1).find((e) => !e.completed) || left[0];
+    let card = null; try { card = (await GET('/api/exercise-guide?name=' + encodeURIComponent(after.name), { quiet: true })).card; } catch (e) {}
+    const where = card && card.setup && card.setup[0] ? card.setup[0] : '';
+    sheet('<div class="eyebrow" style="font-size:11px">Nice! ' + (d.exercises.length - left.length) + ' of ' + d.exercises.length + ' done</div><h2 class="title" style="font-size:24px;margin:4px 0 10px">Next up: ' + esc(after.name) + '</h2>' +
+      (mpImg(after.name) ? '<div class="mphoto"><img src="' + mpImg(after.name) + '" alt=""><span class="mptag">At your gym</span></div>' : '') +
+      (where ? '<p style="line-height:1.5;margin-bottom:6px"><b>Find it:</b> ' + esc(where) + '</p>' : '') +
+      '<p class="small muted" style="margin-bottom:14px">' + (after.kind === 'sets' ? after.sets_total + ' sets of ' + esc(after.reps || '10') + ' reps' : Math.round((after.seconds || 60) / 60) + ' minute timer') + '</p>' +
+      '<button class="btn block" data-a="nextup-go" data-id="' + after.id + '">Let\'s go</button><button class="btn alt block" style="margin-top:10px" data-a="howto" data-name="' + esc(after.name) + '">How to do it</button>');
+  }, 450);
+  return '';
+};
+actions['nextup-go'] = (el) => { closeSheet(); S.focus = +el.dataset.id; G.goWork(); };
+
+// ---------- today's next step ----------
+X.todayCard = (c) => {
+  const p = S.prog, hr = new Date().getHours();
+  if (c.s) return '';
+  const worked = p && (p.week.days.find((x) => x.date === todayStr()) || {}).worked;
+  const meals = {}; ((c.dy && c.dy.entries) || []).forEach((e) => { meals[e.meal] = 1; });
+  const steps = [];
+  if (!worked && !c.restDay && c.list.length) steps.push(['💪', 'Do today\'s workout', esc(S.plan), '<button class="btn sm" data-a="start-workout">Start</button>']);
+  else if (worked) steps.push(['✅', 'Workout done', 'Great job today!', '']);
+  else if (c.restDay) steps.push(['😌', 'Rest day', 'Recovery helps you get stronger.', '']);
+  const mealDue = hr >= 19 ? 'dinner' : hr >= 13 ? 'lunch' : hr >= 9 ? 'breakfast' : null;
+  if (mealDue && !meals[mealDue]) steps.push(['🍽️', 'Log your ' + mealDue, 'Takes about a minute', '<button class="btn sm alt" data-a="add-food" data-meal="' + mealDue + '">Log</button>']);
+  if (!steps.length) return '';
+  return '<div class="card nextstep"><div class="eyebrow" style="font-size:10px;margin-bottom:8px">Your next step' + (steps.length > 1 ? 's' : '') + '</div>' +
+    steps.map((s) => '<div class="nsrow"><span class="nse">' + s[0] + '</span><span class="grow"><b>' + s[1] + '</b><small>' + s[2] + '</small></span>' + s[3] + '</div>').join('') + '</div>';
+};
+
+// ---------- family weekly goal (Friends tab) ----------
+X.familyGoal = () => {
+  setTimeout(async () => {
+    const slot = $('#fam-slot'); if (!slot) return;
+    let r; try { r = await GET('/api/family-week?today=' + todayStr(), { quiet: true }); } catch (e) { return; }
+    if (r.members.length < 2) { slot.innerHTML = '<div class="card"><b>Family goal</b><p class="small muted" style="margin-top:4px;line-height:1.5">Add your family as friends and you\'ll share a weekly goal here, cheering each other on.</p></div>'; return; }
+    const pct = r.goal ? Math.round(r.done / r.goal * 100) : 0;
+    slot.innerHTML = '<div class="card famcard"><div class="row between"><div><div class="eyebrow" style="font-size:10px">Family goal this week</div><b style="font-size:18px">' + r.done + ' of ' + r.goal + ' workouts</b></div><span class="mono" style="font-weight:800;font-size:20px;color:var(--Y)">' + pct + '%</span></div>' +
+      '<div class="bar8" style="margin:10px 0 12px"><i style="width:' + Math.min(100, pct) + '%"></i></div>' +
+      r.members.map((m) => '<div class="famrow"><span class="grow"><b>' + esc(m.me ? 'You' : m.name) + '</b></span><span class="famdots">' + Array.from({ length: m.goal }, (_, i) => '<i class="' + (i < m.done ? 'on' : '') + '"></i>').join('') + '</span><small>' + m.done + '/' + m.goal + '</small></div>').join('') +
+      '<p class="small muted" style="margin-top:8px">' + (r.done >= r.goal ? 'Goal reached. Amazing team! 🎉' : r.days_left + ' day' + (r.days_left === 1 ? '' : 's') + ' left. Every workout counts for everyone.') + '</p></div>';
+  }, 0);
+  return '<div id="fam-slot"></div>';
+};
+
+// ---------- settings: simple mode, tips, welcome, food reminder ----------
+const baseAfterPage = X.afterPage;
+X.afterPage = function (name) {
+  if (baseAfterPage) baseAfterPage(name);
+  if (name !== 'settings') return;
+  const host = $('#page .in'); if (!host || $('#ez-set')) return;
+  const d = document.createElement('div'); d.id = 'ez-set';
+  d.innerHTML = '<div class="card"><div class="eyebrow" style="font-size:10px;margin-bottom:12px">Make it simple</div>' +
+    '<div class="row between" style="gap:14px;margin-bottom:14px"><div><b>Simple mode</b><div class="small muted" style="font-size:12px;margin-top:2px">Hides extras like set types, effort, supersets, folders and the plate hint</div></div><label class="sw"><input type="checkbox" id="ez-simple"' + (S.ui.simple ? ' checked' : '') + '><span></span></label></div>' +
+    '<div class="row between" style="gap:14px;margin-bottom:14px"><div><b>Remind me to log food</b><div class="small muted" style="font-size:12px;margin-top:2px">Only on days with nothing logged</div></div><div class="row gap8"><input id="ez-ftime" type="time" value="' + esc(S.ui.food_time || '19:30') + '" style="width:110px;min-height:40px"><label class="sw"><input type="checkbox" id="ez-food"' + (S.ui.remind_food ? ' checked' : '') + '><span></span></label></div></div>' +
+    '<div class="row gap8"><button class="btn alt sm" data-a="welcome-again">Set up my plan again</button><button class="btn alt sm" data-a="tips-again">Show tips again</button></div></div>';
+  const anchor = host.querySelector('.card:nth-of-type(2)') || host.lastChild;
+  host.insertBefore(d, anchor);
+};
+document.addEventListener('change', (ev) => {
+  const t = ev.target; if (!t) return;
+  if (t.id === 'ez-simple') { savePrefs({ simple: t.checked }); toast(t.checked ? 'Simple mode on.' : 'All features shown.'); }
+  if (t.id === 'ez-food' || t.id === 'ez-ftime') { savePrefs({ remind_food: $('#ez-food').checked, food_time: val('ez-ftime') || '19:30' }); toast('Saved.'); }
+});
+actions['tips-again'] = () => { savePrefs({ reset_tips: true }).then(() => toast('Tips will show again on each tab.')); };
+})();

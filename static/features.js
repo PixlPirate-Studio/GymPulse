@@ -25,7 +25,7 @@ X.after = function (tab) {
 X.afterPage = function (name) {
   if (name === 'settings') safe(settingsExtras);
   else if (name === 'admin') safe(adminExtras);
-  else if (name === 'guide') slot('x-set', '<button class="btn alt block" data-a="lib" style="margin-bottom:12px">Exercise how-to library</button>');
+
 };
 
 // ---------------------------------------------------------------- feed: reactions + nudge

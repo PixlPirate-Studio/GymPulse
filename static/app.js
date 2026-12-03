@@ -180,7 +180,7 @@ async function boot() {
   if (!me.needs_setup && !me.user && invite && window.GPX && window.GPX.invite) return window.GPX.invite(invite);
   if (me.needs_setup) return renderAuth(true);
   if (!me.user) return renderAuth(false);
-  S.me = me.user; S.doc = loadDoc(); loadAvatars();
+  S.me = me.user; S.doc = loadDoc(); loadAvatars(); ext('boot');
   buildNav();
   refreshPushState(); flushOutbox(); pollNotes(); paintBanner();
   if (S.doc && S.doc.dirty) syncSoon();
@@ -466,9 +466,9 @@ function setSheet(el) {
   S.setKind = dv.k;
   const step = (id, d, lab) => '<button class="stp" data-a="set-step" data-f="' + id + '" data-d="' + d + '" aria-label="' + lab + '">' + (d > 0 ? '+' : '−') + '</button>';
   sheet('<div class="eyebrow" style="font-size:11px">' + esc(e.name) + '</div><h2 class="title" style="font-size:26px;margin:4px 0 14px">Set ' + n + ' of ' + e.sets_total + (done ? ' <span class="small muted" style="font-family:inherit;font-size:13px">done</span>' : '') + '</h2>' +
-    '<div class="field"><label>Weight (lb)</label><div class="stepper">' + step('lw', -5, 'Less weight') + '<input id="lw" class="inputmono" type="number" inputmode="decimal" step="0.5" min="0" placeholder="0" value="' + esc(dv.w === 0 ? '' : dv.w) + '">' + step('lw', 5, 'More weight') + '</div><div id="plate-line" class="small muted" style="margin-top:6px;min-height:1em"></div></div>' +
+    '<div class="field"><label>Weight (lb)</label><div class="stepper">' + step('lw', -5, 'Less weight') + '<input id="lw" class="inputmono" type="number" inputmode="decimal" step="0.5" min="0" placeholder="0" value="' + esc(dv.w === 0 ? '' : dv.w) + '">' + step('lw', 5, 'More weight') + '</div><div id="plate-line" class="small muted adv" style="margin-top:6px;min-height:1em"></div></div>' +
     '<div class="field"><label>Reps</label><div class="stepper">' + step('lr', -1, 'One less rep') + '<input id="lr" class="inputmono" type="number" inputmode="numeric" min="0" placeholder="0" value="' + esc(dv.r === 0 ? '' : dv.r) + '">' + step('lr', 1, 'One more rep') + '</div></div>' +
-    '<div class="setkind"><div class="seg sm">' + SET_KINDS.map((k) => '<button data-a="set-kind" data-k="' + k[0] + '" class="' + (dv.k === k[0] ? 'on' : '') + '">' + k[1] + '</button>').join('') + '</div><div id="kind-help" class="small muted" style="flex:1 1 100%;line-height:1.45">' + KIND_HELP[dv.k || ''] + '</div>' +
+    '<div class="setkind adv"><div class="seg sm">' + SET_KINDS.map((k) => '<button data-a="set-kind" data-k="' + k[0] + '" class="' + (dv.k === k[0] ? 'on' : '') + '">' + k[1] + '</button>').join('') + '</div><div id="kind-help" class="small muted" style="flex:1 1 100%;line-height:1.45">' + KIND_HELP[dv.k || ''] + '</div>' +
     '<select id="lrpe" aria-label="How hard was it (RPE)"><option value="">How hard was it? (optional)</option>' + [6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((v) => '<option value="' + v + '"' + (+dv.rpe === v ? ' selected' : '') + '>' + v + (v === 10 ? ' · all-out' : v === 6 ? ' · easy' : v === 8 ? ' · 2 reps left' : '') + '</option>').join('') + '</select></div>' +
     lastLine(e) +
     '<button class="btn block" style="margin-top:14px" data-a="set-save" data-id="' + e.id + '" data-n="' + n + '" data-secs="' + el.dataset.secs + '" data-name="' + esc(e.name) + '">' + (done ? 'Save changes' : 'Save set ' + n) + '</button>' +
@@ -492,9 +492,12 @@ async function renderToday(mode, loaded) {
     const now = new Date(), hr = now.getHours(), greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     const dateEb = now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
     if (s) h += '<button class="resumebar" data-a="tab" data-t="train"><span class="dot"></span><span class="grow"><b>Workout in progress</b><small>' + esc(s.plan || 'Workout') + ' · <span id="sess-clock">' + hms(sessElapsed()) + '</span></small></span><span class="rb">Resume' + I('next') + '</span></button>';
+    h += ext('welcomeCheck');
     h += pageHead(esc(dateEb), greet + ',<br>' + esc(first), bell() + themeBtn() + '<button class="me-av" data-a="tab" data-t="me" aria-label="Me">' + (avImg(S.me.id) || esc((first[0] || '?').toUpperCase())) + '</button>');
     if (S.doc && S.doc.ended_at) h += '<div class="card hi tight small">Your last workout is saved on this phone and will upload as soon as you are online.</div>';
     if (isIOS() && !isStandalone()) h += '<div class="card hi tight"><b>Install ' + brand() + ' on your iPhone</b><div class="small muted" style="margin-top:4px">Tap the Share button in Safari, then "Add to Home Screen". It opens full screen and can buzz you when a rest is over.</div></div>';
+    const restDay = todayPlan() === 'rest' && pickedToday() === null;
+    h += ext('tip', 'today') + ext('todayCard', { restDay, list, dy, s });
     // week strip
     const names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     h += '<div class="strip">' + p.week.days.map((d, i) => '<button class="sday ' + (d.date === todayStr() ? 'today' : '') + (d.worked ? ' worked' : '') + '" data-a="day-open" data-d="' + d.date + '" aria-label="See ' + d.date + '">' + names[i] + '<i>' + (+d.date.slice(8)) + '</i></button>').join('') + '</div>';
@@ -506,7 +509,6 @@ async function renderToday(mode, loaded) {
     h += '<div class="rings"><svg viewBox="0 0 128 128" aria-hidden="true">' + ring(56, todayDone, 'var(--ring1)') + ring(42, goalCal ? eaten / goalCal : 0, 'var(--ring2)') + ring(28, ozGoal ? oz / ozGoal : 0, 'var(--ring3)') + '</svg>' +
       '<div><h3>Today\'s rings</h3><div class="rl"><span style="background:var(--ring1)"></span>Workout · ' + todayDone + ' of 1<br><span style="background:var(--ring2)"></span>Food · ' + (dy ? r0(Math.abs(left)).toLocaleString() + ' cal ' + (left < 0 ? 'over' : 'left') : 'not set') + '<br><span style="background:var(--ring3)"></span>Water · ' + r0(oz) + ' of ' + ozGoal + ' oz</div></div></div>';
     h += '<div id="rest-slot">' + (timer ? timerPanel() : '') + '</div>';
-    const restDay = todayPlan() === 'rest' && pickedToday() === null;
     if (restDay) {
       h += '<div class="wk rest"><div class="eyebrow">Today</div><h2>Rest day</h2><div class="s">Muscles grow while you rest. A walk or some stretching is a great bonus.</div><button class="btn alt sm" data-a="rest-anyway" style="margin-top:14px">Work out anyway</button></div>' + ext('restCheckin');
     } else if (list.length) {
@@ -530,6 +532,7 @@ async function renderToday(mode, loaded) {
   const done = S.exercises.filter((e) => e.completed).length, total = S.exercises.length;
   const paused = !!sessState().pausedAt;
   const quick = !!(timer && timer.kind === 'quick');
+  h += ext('tip', 'workout');
   h += '<div class="sessbar"><div class="row between"><div><div class="eyebrow">Session time</div><div class="row gap8"><span class="clock" id="sess-clock">' + hms(sessElapsed()) + '</span>' +
     '<button class="btn alt sm" style="color:var(--lime);min-height:32px;padding:0 12px;font-size:12px" data-a="sess-pause">' + (paused ? 'Resume' : 'Pause') + '</button></div></div>' +
     '<div class="row gap8">' + themeBtn() + '<button class="sq" data-a="test-sound" aria-label="Test sound" style="color:var(--cyan)">' + I('speaker') + '</button><button class="btn alt" style="min-height:44px;padding:0 14px;font-size:13px" data-a="finish-workout">Finish</button></div></div>' +
@@ -551,6 +554,7 @@ async function renderToday(mode, loaded) {
         '<div class="row gap6 wrap"><span class="badge">#' + (i + 1) + (x.cat ? ' · ' + esc(x.cat) : '') + '</span>' + (running ? '<span class="badge cyan">Running</span>' : '') + (partnerOf(e) ? '<span class="badge ssb">' + I('link') + ' Superset with ' + esc(partnerOf(e).name) + '</span>' : '') + '</div>' +
         '<h3 style="margin:5px 0 0;font-size:18px;font-weight:800;line-height:1.2">' + esc(e.name) + '</h3><p class="small soft" style="margin-top:3px;font-size:13px">' + exSub(e) + '</p>' + (x.note ? '<p class="small muted" style="margin-top:2px;font-size:12px">' + esc(x.note) + '</p>' : '') + '</div>' + exPencil('session', e.id) + '</div>';
       const csl = slugFor(e.name);
+      h += ext('machinePhoto', e.name);
       if (csl) h += '<div class="cursfig">' + window.GPAnim.stage(csl, { name: e.name }) + '</div><div class="row gap12" style="margin:2px 0 8px"><button class="howlink" data-a="howto" data-name="' + esc(e.name) + '">How to do this ' + I('next').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + '</button>';
       h += '<button class="howlink" data-a="swap" data-m="session" data-id="' + e.id + '">' + I('edit').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + ' Swap</button>' + (e.kind === 'sets' ? '<button class="howlink" data-a="ex-stats" data-name="' + esc(e.name) + '">' + I('progress').replace('class="ic ', 'style="width:14px;height:14px" class="ic ') + ' Stats</button>' : '') + (csl ? '</div>' : '');
       if (e.kind === 'sets') {
@@ -652,6 +656,7 @@ async function viewTrain() {
   const t = S.tr;
   const pv = await GET('/api/programs/preview?level=' + t.level + '&minutes=' + t.minutes);
   let h = pageHead('Plan your session', 'Train', themeBtn());
+  h += ext('tip', 'train');
   if (S.session) h += '<div class="card hi tight"><div class="row between"><div><b>Workout in progress</b><div class="small muted">' + esc(S.session.plan || '') + '</div></div><button class="btn sm" data-a="tab" data-t="today">Resume</button></div></div>';
   h += '<div class="lbl">Your level</div><div class="seg3">' + ['Starting', 'Comfortable', 'Ready'].map((l, i) => '<button class="' + (t.level === i ? 'on' : '') + '" data-a="train-level" data-v="' + i + '">' + l + '</button>').join('') + '</div><p class="lvld">' + esc(LVL_TXT[t.level][1]) + '</p>';
   h += '<div class="lbl">Time at the gym</div><div class="lens4">' + [30, 45, 60].map((m) => '<button class="' + (t.minutes === m ? 'on' : '') + '" data-a="train-len" data-v="' + m + '">' + m + ' min</button>').join('') + '</div>';
@@ -686,6 +691,7 @@ async function viewMe() {
   S.profile = prof.profile; S.stats = prof.stats;
   const row = (ic, k, t, sub, a) => '<button class="grow2" data-a="' + a + '"><span class="ci ' + k + '">' + I(ic) + '</span><span class="grow" style="min-width:0"><b>' + t + '</b><span class="m">' + sub + '</span></span>' + I('next', 'go') + '</button>';
   let h = '<div class="prof"><button class="me-av" data-a="avatar-sheet" aria-label="Change profile photo">' + (avImg(S.me.id) || esc(S.me.name[0].toUpperCase())) + '<span class="avcam">' + I('camera') + '</span></button><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div></div>';
+  h += ext('tip', 'me');
   h += '<div class="qt stat ctr"><div class="c1"><span class="n">' + prog.streak + '</span><small>day streak</small></div><div class="c2"><span class="n">' + prog.week.workouts + '/' + (prog.workouts_per_week || 3) + '</span><small>this week</small></div><div class="c3"><span class="n">' + prog.total_sessions + '</span><small>sessions</small></div></div>';
   h += '<div class="grp">' + row('progress', 'k3', 'Progress', 'Charts, calendar, photos, measurements and records', 'tab" data-t="progress') +
     row('body', 'k3', 'Body &amp; goals', 'Height, weight goal and daily calories', 'tab" data-t="body') + '</div>';
@@ -804,6 +810,7 @@ async function viewFood() {
   const t = d.totals, g = d.goals, left = g.calories - t.calories, pct = Math.min(1, t.calories / g.calories);
   const fdate = new Date(S.foodDate + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
   let h = pageHead((S.foodDate === todayStr() ? 'Today · ' : '') + esc(fdate), 'Food', themeBtn() + '<div class="daynav"><button class="sq" data-a="food-day" data-d="-1" aria-label="Previous day">' + I('back') + '</button><button class="sq" data-a="food-day" data-d="1" aria-label="Next day">' + I('next') + '</button></div>');
+  h += ext('tip', 'food');
   h += '<button class="kcal" data-a="nutrition" aria-label="See all nutrition for this day"><div class="row between"><div class="l">Calories ' + (left < 0 ? 'over' : 'left') + (S.foodDate === todayStr() ? ' today' : '') + '</div><span class="more">Details ' + I('next') + '</span></div><div class="big">' + nfmt(Math.abs(left)) + '</div><div class="bar"><i style="width:' + (pct * 100).toFixed(1) + '%"></i></div>' +
     '<div class="eq"><div><b>' + nfmt(g.calories) + '</b><span>Goal</span></div><em>−</em><div><b>' + nfmt(t.calories) + '</b><span>Food</span></div><em>=</em><div><b>' + (left < 0 ? '−' : '') + nfmt(Math.abs(left)) + '</b><span>' + (left < 0 ? 'Over' : 'Left') + '</span></div></div>' +
     '<div class="nt">' + goalNote(g) + '</div></button>';
@@ -1001,6 +1008,7 @@ async function pageRecipe(id) {
 async function viewFriends() {
   const [lb, fr, ev] = await Promise.all([GET('/api/leaderboard?today=' + todayStr()), GET('/api/friends'), GET('/api/feed'), loadAvatars()]);
   let h = '<div class="head"><div><h1 class="title">Friends</h1><p class="sub">Show up for each other</p></div>' + tools() + '</div><div id="x-top"></div>';
+  h += ext('tip', 'friends') + ext('familyGoal');
   h += '<div class="row gap8" style="margin-bottom:12px"><input id="fr-name" autocapitalize="none" autocorrect="off" placeholder="Add a friend by their name"><button class="btn" data-a="friend-add" style="min-height:48px">Add</button></div>';
   fr.incoming.forEach((x) => { h += '<div class="card hi tight"><div class="row gap12">' + avatar(x.username, x.role, x.user_id) + '<div class="grow"><b>' + esc(x.username) + '</b> wants to connect</div><button class="btn sm" data-a="friend-accept" data-id="' + x.id + '">Accept</button><button class="btn alt sm" data-a="friend-ignore" data-id="' + x.id + '">Ignore</button></div></div>'; });
   fr.outgoing.forEach((x) => { h += '<div class="card tight"><div class="row gap12">' + avatar(x.username, x.role, x.user_id) + '<div class="grow small muted">Waiting for <b class="soft">' + esc(x.username) + '</b> to accept</div><button class="btn alt sm" data-a="friend-ignore" data-id="' + x.id + '">Cancel</button></div></div>'; });
@@ -1079,11 +1087,11 @@ async function pageRoutine() {
   if (S.plans.indexOf(S.plan) < 0) setPlan(S.plans[0]);
   const rt = S.routine.filter((r) => r.plan === S.plan);
   setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:24px">My workouts</h1><p class="sub">Build as many as you like and pick one on the Today screen</p></div></div>' + planChips() +
-    '<div class="card">' + (rt.length ? rt.map((r, i) => '<div class="entry" style="gap:10px;' + (i === 0 ? 'border-top:0;padding-top:0' : '') + '">' + thumbFor(r.name) + '<div class="grow" style="min-width:0"><b>' + esc(r.name) + '</b><div class="small muted">' + exSub(r) + (r.category ? ' · ' + esc(r.category) : '') + '</div><div class="row gap12"><button class="howlink" data-a="swap" data-m="plan" data-id="' + r.id + '" style="min-height:32px">Swap</button>' + (r.kind === 'sets' && (r.superset || (rt[i + 1] && rt[i + 1].kind === 'sets')) && !(r.superset && r.superset !== r.id) ? '<button class="howlink" data-a="rt-ss" data-id="' + r.id + '" style="min-height:32px">' + (r.superset ? 'Unpair' : 'Superset') + '</button>' : '') + '</div>' + (r.superset ? '<div class="small ssl">' + I('link') + ' Superset ' + (r.superset === r.id ? '(with next)' : '(with above)') + '</div>' : '') + '</div>' +
+    '<div class="card">' + (rt.length ? rt.map((r, i) => '<div class="entry" style="gap:10px;' + (i === 0 ? 'border-top:0;padding-top:0' : '') + '">' + thumbFor(r.name) + '<div class="grow" style="min-width:0"><b>' + esc(r.name) + '</b><div class="small muted">' + exSub(r) + (r.category ? ' · ' + esc(r.category) : '') + '</div><div class="row gap12"><button class="howlink" data-a="swap" data-m="plan" data-id="' + r.id + '" style="min-height:32px">Swap</button>' + (r.kind === 'sets' && (r.superset || (rt[i + 1] && rt[i + 1].kind === 'sets')) && !(r.superset && r.superset !== r.id) ? '<button class="howlink adv" data-a="rt-ss" data-id="' + r.id + '" style="min-height:32px">' + (r.superset ? 'Unpair' : 'Superset') + '</button>' : '') + '</div>' + (r.superset ? '<div class="small ssl">' + I('link') + ' Superset ' + (r.superset === r.id ? '(with next)' : '(with above)') + '</div>' : '') + '</div>' +
       '<button class="sq" style="width:38px;height:38px" data-a="rt-move" data-id="' + r.id + '" data-dir="up"' + (i === 0 ? ' disabled' : '') + ' aria-label="Move up">↑</button><button class="sq" style="width:38px;height:38px" data-a="rt-move" data-id="' + r.id + '" data-dir="down"' + (i === rt.length - 1 ? ' disabled' : '') + ' aria-label="Move down">↓</button>' + exPencil('plan', r.id).replace('width:40px;height:40px', 'width:38px;height:38px') + '</div>').join('') : '<p class="muted">No exercises yet.</p>') + '</div>' +
     addButtons('plan') + '<div class="spacer"></div>' +
     (rt.length && !S.session ? '<button class="btn block" data-a="start-workout" style="min-height:52px;margin-bottom:12px">Start this workout</button>' : '') +
-    '<div class="card tight"><div class="eyebrow" style="font-size:10px;margin-bottom:10px">This workout: ' + esc(S.plan) + '</div><div class="row gap8 wrap"><button class="btn alt sm" data-a="plan-rename">Rename</button><button class="btn alt sm" data-a="plan-copy">Copy</button><button class="btn alt sm" data-a="plan-folder">Folder</button><button class="btn danger sm" data-a="plan-delete">Delete</button></div></div>' +
+    '<div class="card tight"><div class="eyebrow" style="font-size:10px;margin-bottom:10px">This workout: ' + esc(S.plan) + '</div><div class="row gap8 wrap"><button class="btn alt sm" data-a="plan-rename">Rename</button><button class="btn alt sm" data-a="plan-copy">Copy</button><button class="btn alt sm adv" data-a="plan-folder">Folder</button><button class="btn danger sm" data-a="plan-delete">Delete</button></div></div>' +
     (S.plan === 'Beginner routine' ? '<button class="btn alt block" data-a="rt-template">Reset Beginner routine to the original</button>' : ''));
 }
 async function pageAdmin() {
@@ -1281,10 +1289,11 @@ const actions = {
     if (S.profile.auto_rest && !e.completed) startTimer(+el.dataset.secs, 'Rest · ' + el.dataset.name, { exId: e.id });
     else if (e.completed) { if (timer) stopTimer(); S.focus = null; toast(el.dataset.name + ' done. Nice!'); }
     goWork();
+    if (e.completed) ext('nextUp', e);
   },
   'set-kind'(el) { S.setKind = el.dataset.k; document.querySelectorAll('[data-a=set-kind]').forEach((b) => b.classList.toggle('on', b === el)); const hp = $('#kind-help'); if (hp) hp.textContent = KIND_HELP[el.dataset.k] || ''; },
   'timed-start'(el) { S.focus = +el.dataset.id; startTimer(+el.dataset.secs, el.dataset.name, { exId: +el.dataset.id, kind: 'timed' }); goWork(); },
-  'timed-done'(el) { const e = docEx(el.dataset.id); if (e) { e.completed = 1; saveDoc(); } stopTimer(); S.focus = null; goWork(); },
+  'timed-done'(el) { const e = docEx(el.dataset.id); if (e) { e.completed = 1; saveDoc(); } stopTimer(); S.focus = null; goWork(); if (e) ext('nextUp', e); },
   'sess-pause'() { const st = sessState(); if (st.pausedAt) { st.pausedMs = (st.pausedMs || 0) + Date.now() - st.pausedAt; delete st.pausedAt; } else st.pausedAt = Date.now(); sessSave(st); goWork(); },
   'test-sound'() { beep(); toast('That\'s your timer sound.'); },
   async 'finish-workout'() {
@@ -1528,7 +1537,7 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
-window.GP = { goWork, gramsOf, fmtWeight, avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
+window.GP = { goWork, setPlan, gramsOf, fmtWeight, avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
 (function () {
