@@ -423,6 +423,12 @@ function lastLine(e) {
 }
 const SET_KINDS = [['', 'Normal'], ['w', 'Warm-up'], ['d', 'Drop'], ['f', 'Failure']];
 const KIND_TAG = { w: 'W', d: 'D', f: 'F' };
+const KIND_HELP = {
+  '': 'Normal: a regular set. Most of your sets are this.',
+  w: 'Warm-up: a light set to get your muscles ready before the real ones. It never counts toward your records.',
+  d: 'Drop: right after a set, lower the weight and keep going with no rest. An extra push at the end, not needed when starting out.',
+  f: 'Failure: you kept going until you could not do even one more rep with good form.'
+};
 // What to prefill for set n: this workout's earlier set, the "add weight" suggestion, or last time.
 function setDefaults(e, n) {
   const logs = e.logs || [], mine = logs.find((l) => l.set_no === n);
@@ -450,7 +456,7 @@ function setSheet(el) {
   sheet('<div class="eyebrow" style="font-size:11px">' + esc(e.name) + '</div><h2 class="title" style="font-size:26px;margin:4px 0 14px">Set ' + n + ' of ' + e.sets_total + (done ? ' <span class="small muted" style="font-family:inherit;font-size:13px">done</span>' : '') + '</h2>' +
     '<div class="field"><label>Weight (lb)</label><div class="stepper">' + step('lw', -5, 'Less weight') + '<input id="lw" class="inputmono" type="number" inputmode="decimal" step="0.5" min="0" placeholder="0" value="' + esc(dv.w === 0 ? '' : dv.w) + '">' + step('lw', 5, 'More weight') + '</div><div id="plate-line" class="small muted" style="margin-top:6px;min-height:1em"></div></div>' +
     '<div class="field"><label>Reps</label><div class="stepper">' + step('lr', -1, 'One less rep') + '<input id="lr" class="inputmono" type="number" inputmode="numeric" min="0" placeholder="0" value="' + esc(dv.r === 0 ? '' : dv.r) + '">' + step('lr', 1, 'One more rep') + '</div></div>' +
-    '<div class="setkind"><div class="seg sm">' + SET_KINDS.map((k) => '<button data-a="set-kind" data-k="' + k[0] + '" class="' + (dv.k === k[0] ? 'on' : '') + '">' + k[1] + '</button>').join('') + '</div>' +
+    '<div class="setkind"><div class="seg sm">' + SET_KINDS.map((k) => '<button data-a="set-kind" data-k="' + k[0] + '" class="' + (dv.k === k[0] ? 'on' : '') + '">' + k[1] + '</button>').join('') + '</div><div id="kind-help" class="small muted" style="flex:1 1 100%;line-height:1.45">' + KIND_HELP[dv.k || ''] + '</div>' +
     '<select id="lrpe" aria-label="How hard was it (RPE)"><option value="">How hard was it? (optional)</option>' + [6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((v) => '<option value="' + v + '"' + (+dv.rpe === v ? ' selected' : '') + '>' + v + (v === 10 ? ' · all-out' : v === 6 ? ' · easy' : v === 8 ? ' · 2 reps left' : '') + '</option>').join('') + '</select></div>' +
     lastLine(e) +
     '<button class="btn block" style="margin-top:14px" data-a="set-save" data-id="' + e.id + '" data-n="' + n + '" data-secs="' + el.dataset.secs + '" data-name="' + esc(e.name) + '">' + (done ? 'Save changes' : 'Save set ' + n) + '</button>' +
@@ -1220,7 +1226,7 @@ const actions = {
     else if (e.completed) { if (timer) stopTimer(); S.focus = null; toast(el.dataset.name + ' done. Nice!'); }
     go('today');
   },
-  'set-kind'(el) { S.setKind = el.dataset.k; document.querySelectorAll('[data-a=set-kind]').forEach((b) => b.classList.toggle('on', b === el)); },
+  'set-kind'(el) { S.setKind = el.dataset.k; document.querySelectorAll('[data-a=set-kind]').forEach((b) => b.classList.toggle('on', b === el)); const hp = $('#kind-help'); if (hp) hp.textContent = KIND_HELP[el.dataset.k] || ''; },
   'timed-start'(el) { S.focus = +el.dataset.id; startTimer(+el.dataset.secs, el.dataset.name, { exId: +el.dataset.id, kind: 'timed' }); go('today'); },
   'timed-done'(el) { const e = docEx(el.dataset.id); if (e) { e.completed = 1; saveDoc(); } stopTimer(); S.focus = null; go('today'); },
   'sess-pause'() { const st = sessState(); if (st.pausedAt) { st.pausedMs = (st.pausedMs || 0) + Date.now() - st.pausedAt; delete st.pausedAt; } else st.pausedAt = Date.now(); sessSave(st); go('today'); },
