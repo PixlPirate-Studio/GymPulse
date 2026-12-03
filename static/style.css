@@ -977,3 +977,13 @@ h2 .vchk svg{width:17px;height:17px}
 .resumebar .rb{display:flex;align-items:center;gap:2px;font-weight:800;color:#F9E14C}
 .resumebar .rb .ic{width:18px;height:18px;stroke:#F9E14C}
 @keyframes rbpulse{50%{opacity:.35}}
+/* progress hub */
+.hubnav{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:2px;scrollbar-width:none}
+.hubnav::-webkit-scrollbar{display:none}
+.hubnav button{flex:1 0 auto;min-height:38px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:var(--raise);color:var(--text);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.hubnav button.on{background:var(--P2);border-color:var(--P2);color:#fff}
+.hubtop{margin:-4px 0 6px}
+.cal button{display:grid;place-items:center;height:38px;border-radius:10px;font:inherit;font-size:13px;font-weight:600;background:var(--inset);color:var(--soft);border:0;cursor:pointer;padding:0}
+.cal button.on{background:var(--btn);color:var(--onbtn);font-weight:800}
+.cal button.today{outline:2px solid var(--P2);outline-offset:-2px}
+.cal button:disabled{opacity:.4;cursor:default}

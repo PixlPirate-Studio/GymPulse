@@ -155,10 +155,12 @@ function setPage(html) {
   let p = $('#page');
   if (!p) { p = document.createElement('div'); p.id = 'page'; document.body.appendChild(p); }
   const keep = p.scrollTop;
-  p.innerHTML = '<div class="in">' + html + '</div>';
+  p.innerHTML = '<div class="in">' + (S.hubSec ? '<div class="hubtop">' + hubNav(S.hubSec) + '</div>' : '') + html + '</div>';
   p.scrollTop = keep;
 }
 function closePage() { const p = $('#page'); if (p) p.remove(); S.pageFn = null; highlight(S.tab); }
+// leaving a progress section for anything else: drop the progress tabs
+document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-a]'); if (b && ['tab', 'close-page'].indexOf(b.dataset.a) >= 0) S.hubSec = null; }, true);
 const rerunPage = () => (S.pageFn ? S.pageFn() : go(S.tab));
 const backBtn = () => '<button class="sq" data-a="close-page" aria-label="Back">' + I('back') + '</button>';
 
@@ -685,12 +687,18 @@ async function viewMe() {
   const row = (ic, k, t, sub, a) => '<button class="grow2" data-a="' + a + '"><span class="ci ' + k + '">' + I(ic) + '</span><span class="grow" style="min-width:0"><b>' + t + '</b><span class="m">' + sub + '</span></span>' + I('next', 'go') + '</button>';
   let h = '<div class="prof"><button class="me-av" data-a="avatar-sheet" aria-label="Change profile photo">' + (avImg(S.me.id) || esc(S.me.name[0].toUpperCase())) + '<span class="avcam">' + I('camera') + '</span></button><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div></div>';
   h += '<div class="qt stat ctr"><div class="c1"><span class="n">' + prog.streak + '</span><small>day streak</small></div><div class="c2"><span class="n">' + prog.week.workouts + '/' + (prog.workouts_per_week || 3) + '</span><small>this week</small></div><div class="c3"><span class="n">' + prog.total_sessions + '</span><small>sessions</small></div></div>';
-  h += '<div class="grp">' + row('progress', 'k3', 'Progress', 'Weight chart, weekly goals', 'tab" data-t="progress') + row('body', 'k3', 'Body &amp; goals', 'Height, weight, calories', 'tab" data-t="body') + row('body', 'k3', 'Measurements', 'Weight, body fat and sizes with charts', 'measure') + row('camera', 'k3', 'Progress photos', 'Private photos with date, weight and notes', 'photos') + row('dumb', 'k3', 'Exercises &amp; records', 'Strength charts and personal bests', 'exercises') + row('history', 'k3', 'History', 'Past workouts', 'tab" data-t="history') + row('clock', 'k3', 'Weekly recap', 'Your last 7 days at a glance', 'recap') + '</div>';
-  h += '<div class="grp">' + row('dumb', 'k3', 'My workouts', 'Rename, reorder, edit', 'routine') + row('play', 'k3', 'Exercise library', 'Animated how-to for every move', 'lib') + row('dumb', 'k3', 'Plate calculator', 'Which plates go on the bar', 'plates') + row('clock', 'k3', 'Start here', 'Gym words and how hard it should feel', 'guide') + row('gear', 'k3', 'Settings', 'Alerts, reminders' + (S.me.role === 'admin' ? ', users' : ''), 'settings') + '</div>';
+  h += '<div class="grp">' + row('progress', 'k3', 'Progress', 'Charts, calendar, photos, measurements and records', 'tab" data-t="progress') +
+    row('body', 'k3', 'Body &amp; goals', 'Height, weight goal and daily calories', 'tab" data-t="body') + '</div>';
+  h += '<div class="grp">' + row('dumb', 'k3', 'My workouts', 'Rename, reorder, edit', 'routine') +
+    row('play', 'k3', 'Gym guide', 'Gym words, how-to for every machine, plate calculator', 'guide') +
+    row('gear', 'k3', 'Settings', 'Alerts, reminders' + (S.me.role === 'admin' ? ', users' : ''), 'settings') + '</div>';
   setApp(h);
 }
 
-// ---------- Progress ----------
+// ---------- Progress (one place for charts, calendar, photos, measurements and records) ----------
+const HUB = [['overview', 'Overview'], ['calendar', 'Calendar'], ['photos', 'Photos'], ['body', 'Body'], ['records', 'Records']];
+const hubNav = (cur) => '<div class="hubnav">' + HUB.map((x) => '<button data-a="hub" data-s="' + x[0] + '" class="' + (cur === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div>';
+const hubHead = (cur, sub) => '<button class="howlink" data-a="tab" data-t="me">' + I('back') + ' Me</button><div class="head"><div><h1 class="title">Progress</h1><p class="sub">' + sub + '</p></div></div>' + hubNav(cur);
 function weightChart(ws, healthyMax, goal) {
   if (ws.length < 2) return '<p class="muted small" style="margin-top:10px">Log your weight a few times on the Body tab and your chart will show up here.</p>';
   const W = 328, H = 150, L = 34, R = 8, T = 10, B = 14;
@@ -725,7 +733,8 @@ async function viewProgress() {
   const w = prog.week, goal = prog.workouts_per_week || 3, td = todayStr(), st = prog.stats;
   const names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
   const ws = prog.weights, last = ws.length ? ws[ws.length - 1].weight_lb : null, delta = ws.length > 1 ? last - ws[0].weight_lb : 0;
-  let h = '<button class="howlink" data-a="tab" data-t="me">' + I('back') + ' Me</button><div class="head"><div><h1 class="title">Progress</h1><p class="sub">Last 12 weeks</p></div></div>';
+  S.hubSec = null;
+  let h = hubHead('overview', 'Last 12 weeks');
   h += '<div class="tiles"><div class="tile"><div class="n amber">' + prog.streak + '</div><div class="t">day streak</div></div><div class="tile"><div class="n lime">' + w.workouts + '/' + goal + '</div><div class="t">this week</div></div><div class="tile"><div class="n cyan">' + prog.total_sessions + '</div><div class="t">sessions</div></div></div>';
   h += '<div class="card"><div class="row between"><h3 style="margin:0;font-size:16px">This week</h3><div class="days">' + w.days.map((d, i) => '<b class="' + (d.worked ? 'on ' : '') + (d.date === td ? 'today' : '') + '">' + names[i] + '</b>').join('') + '</div></div><div class="spacer"></div>' +
     '<div class="row between small" style="margin-bottom:6px"><span class="soft">Active minutes</span><span class="mono lime" style="font-weight:700">' + w.minutes + ' / 150</span></div><div class="bar8"><i style="width:' + Math.min(100, w.minutes / 150 * 100) + '%"></i></div><div class="spacer"></div>' +
@@ -734,7 +743,8 @@ async function viewProgress() {
   h += '<div class="card"><div class="row between"><h3 style="margin:0;font-size:16px">Weight</h3>' + (last ? '<span class="mono lime" style="font-weight:700;font-size:14px">' + last.toFixed(1) + ' lb' + (ws.length > 1 ? ' · ' + (delta > 0 ? '+' : delta < 0 ? '−' : '') + Math.abs(delta).toFixed(1) + ' lb' : '') + '</span>' : '') + '</div>' + weightChart(ws, st.healthy_max, prog.goal_weight_lb && prog.goal_weight_lb < (st.healthy_max || 9999) ? prog.goal_weight_lb : null) + '</div>';
   const jm = journeyMessage(prog);
   h += ext('progressExtras', prog);
-  h += '<div class="card good"><div style="font-weight:800;color:var(--lime);margin-bottom:6px">' + esc(jm[0]) + '</div><div style="line-height:1.5;font-size:15px">' + esc(jm[1]) + '</div></div><div id="x-bot"></div>';
+  h += '<div class="card good"><div style="font-weight:800;color:var(--lime);margin-bottom:6px">' + esc(jm[0]) + '</div><div style="line-height:1.5;font-size:15px">' + esc(jm[1]) + '</div></div>' +
+    '<button class="btn alt block" data-a="recap" style="margin-bottom:12px">' + I('clock') + ' Your last 7 days at a glance</button><div id="x-bot"></div>';
   setApp(h);
 }
 
@@ -1010,10 +1020,11 @@ async function viewHistory() {
   const first = new Date(Y, M - 1, 1), days = new Date(Y, M, 0).getDate(), lead = first.getDay();
   let cal = ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((x) => '<span>' + x + '</span>').join('');
   for (let i = 0; i < lead; i++) cal += '<b class="none"></b>';
-  for (let n = 1; n <= days; n++) { const ds = Y + '-' + pad(M) + '-' + pad(n); cal += '<b class="' + (d.days.indexOf(ds) >= 0 ? 'on ' : '') + (ds === td ? 'today' : '') + '">' + n + '</b>'; }
+  for (let n = 1; n <= days; n++) { const ds = Y + '-' + pad(M) + '-' + pad(n); cal += '<button class="' + (d.days.indexOf(ds) >= 0 ? 'on ' : '') + (ds === td ? 'today' : '') + '" data-a="day-pop" data-d="' + ds + '"' + (ds > td ? ' disabled' : '') + '>' + n + '</button>'; }
   const monthName = first.toLocaleDateString(undefined, { month: 'long' });
-  let h = '<button class="howlink" data-a="tab" data-t="me">' + I('back') + ' Me</button><div class="head"><div><h1 class="title">History</h1><p class="sub">' + d.month_sessions + ' workout' + (d.month_sessions === 1 ? '' : 's') + ' in ' + monthName + '</p></div><div class="row gap8"><button class="sq" data-a="hist-month" data-d="-1" aria-label="Previous month">' + I('back') + '</button><button class="sq" data-a="hist-month" data-d="1" aria-label="Next month">' + I('next') + '</button></div></div>';
-  h += '<div class="card"><h3 style="font-size:16px;margin-bottom:12px">' + monthName + ' ' + Y + '</h3><div class="cal">' + cal + '</div><div class="legend"><span><i></i>Worked out</span><span><i class="t"></i>Today</span></div></div>';
+  S.hubSec = null;
+  let h = hubHead('calendar', d.month_sessions + ' workout' + (d.month_sessions === 1 ? '' : 's') + ' in ' + monthName) + '<div class="row between" style="margin-bottom:10px"><button class="sq" data-a="hist-month" data-d="-1" aria-label="Previous month">' + I('back') + '</button><b>' + monthName + ' ' + Y + '</b><button class="sq" data-a="hist-month" data-d="1" aria-label="Next month">' + I('next') + '</button></div>';
+  h += '<div class="card"><div class="cal">' + cal + '</div><div class="legend"><span><i></i>Worked out</span><span><i class="t"></i>Today</span></div><p class="small muted" style="margin-top:10px">Tap any day to see what you did.</p></div>';
   h += '<div class="eyebrow" style="margin:18px 0 10px">Recent sessions</div>';
   h += d.recent.length ? d.recent.map((s) => {
     const live = !s.ended_at, full = s.total && s.done >= s.total;
@@ -1054,7 +1065,8 @@ async function pageSettings() {
 function pageGuide() {
   const C = (t, body) => '<div class="card"><h3 style="font-size:16px;margin-bottom:10px">' + t + '</h3>' + body + '</div>';
   const w = (a, b) => '<p style="margin-bottom:10px;line-height:1.5"><b class="lime">' + a + '</b> ' + b + '</p>';
-  setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:24px">Start here</h1><p class="sub">New to the gym? You\'re in the right place.</p></div></div>' +
+  setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:24px">Gym guide</h1><p class="sub">New to the gym? You\'re in the right place.</p></div></div>' +
+    '<div class="two" style="margin-bottom:12px"><button class="btn alt" data-a="lib">' + I('play') + ' How-to library</button><button class="btn alt" data-a="plates">Plate calculator</button></div>' +
     C('The words you\'ll see', w('Rep', 'is one lift or push, like pressing the weight once.') + w('Set', 'is a group of reps. "3 sets of 10" means do 10 reps, rest, and repeat 3 times.') + w('Rest', 'is your break between sets. GymPulse counts it down for you.') + w('Machine', 'equipment is adjustable. Staff will happily show you the seat and weight settings.')) +
     C('How hard should it feel?', '<p style="line-height:1.5">For walking or cardio, you should be able to talk but not sing. For lifting, pick a weight where the last 2 reps feel tough but never painful.</p>') +
     C('Your first weeks', '<p style="line-height:1.5">Aim for 2-3 workouts a week and go light. Adults are encouraged to work up to 150 minutes of moderate activity a week, and it\'s fine to build up slowly.</p>') +
@@ -1165,6 +1177,32 @@ const actions = {
     try { const w = await POST('/api/water', { date: todayStr(), add_oz: 8 }); toast('💧 Added 8 oz of water · ' + r0(w.oz) + ' of ' + w.goal_oz + ' oz today'); refreshView(); } catch (e) { fail(e); }
   },
   'close-page'() { closePage(); go(S.tab); },
+  hub(el) {
+    const sct = el.dataset.s;
+    if (sct === 'overview' || sct === 'calendar') { S.hubSec = null; closePage(); return go(sct === 'overview' ? 'progress' : 'history'); }
+    S.hubSec = sct; closePage(); highlight('me');
+    const a = { photos: 'photos', body: 'measure', records: 'exercises' }[sct];
+    if (actions[a]) actions[a]();
+  },
+  async 'day-pop'(el) {
+    const ds = el.dataset.d; let d;
+    try { d = await GET('/api/day?date=' + ds); } catch (e) { return fail(e); }
+    const nice = new Date(ds + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    let h = '<h2 class="title" style="font-size:22px">' + esc(nice) + '</h2><div style="height:10px"></div>';
+    if (d.sessions.length) h += d.sessions.map((x) => '<div class="card tight"><div class="row between"><b>' + esc(x.plan || 'Workout') + '</b><span class="small muted">' + x.minutes + ' min</span></div>' +
+      x.exercises.map((e) => '<div class="small" style="margin-top:8px;line-height:1.45"><b class="soft">' + esc(e.name) + '</b><br><span class="muted">' +
+        (e.kind === 'sets' ? (e.sets.length ? e.sets.map((y) => (y.weight_lb ? lbs(y.weight_lb) + ' lb × ' : '') + y.reps + (y.is_pr ? ' ★' : '')).join(' · ') : e.sets_done + ' of ' + e.sets_total + ' sets') : (e.note ? esc(e.note) : Math.round(e.seconds / 60) + ' min')) + '</span></div>').join('') + '</div>').join('');
+    else h += '<div class="card tight muted">No workout this day.</div>';
+    const meals = Object.keys(d.meals || {});
+    h += '<div class="card tight"><div class="row between"><b>Food</b><span class="small muted">' + r0(d.totals.calories) + ' of ' + r0(d.calorie_goal) + ' cal</span></div>' +
+      (meals.length ? meals.map((m) => '<div class="small" style="margin-top:6px"><b class="soft">' + esc(m[0].toUpperCase() + m.slice(1)) + '</b> <span class="muted">' + r0(d.meals[m].calories) + ' cal · ' + esc(d.meals[m].items.slice(0, 4).join(', ')) + (d.meals[m].items.length > 4 ? '…' : '') + '</span></div>').join('') : '<div class="small muted" style="margin-top:6px">Nothing logged.</div>') + '</div>';
+    const bits = ['Water ' + (d.water_oz || 0) + ' of ' + d.water_goal_oz + ' oz'];
+    if (d.weight_lb) bits.push('Weighed ' + lbs(d.weight_lb) + ' lb');
+    if (d.steps) bits.push(d.steps.toLocaleString() + ' steps');
+    if (d.photos) bits.push(d.photos + ' progress photo' + (d.photos === 1 ? '' : 's'));
+    h += '<div class="card tight small">' + bits.join(' · ') + '</div>';
+    sheet(h + '<button class="btn alt block" data-a="day-open" data-d="' + ds + '">Open the full day</button>');
+  },
   'start-workout'() {
     const list = S.routine.filter((r) => r.plan === S.plan); if (!list.length) return;
     const d = { uid: S.me.id, cid: 'w' + uid8(), plan: S.plan, date: todayStr(), started_at: Math.floor(Date.now() / 1000), nextId: 1, exercises: [] };
