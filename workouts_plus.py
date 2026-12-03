@@ -186,6 +186,17 @@ def register(app, h):
         return jsonify({"records": out})
 
     # ---- offline sync ----
+    @app.delete("/api/sync/workout/<cid>")
+    @login_required()
+    def api_sync_discard(cid):
+        """Throw away an unfinished workout kept on the phone (found by its phone id)."""
+        uid = g.user["id"]
+        for s in rows("SELECT id FROM sessions WHERE user_id=? AND cid=? AND ended_at IS NULL", (uid, text(cid, 64))):
+            db().execute("DELETE FROM events WHERE ref_id=? AND user_id=? AND type IN ('workout','pr')", (s["id"], uid))
+            db().execute("DELETE FROM sessions WHERE id=?", (s["id"],))
+        db().commit()
+        return jsonify({"ok": True})
+
     @app.post("/api/sync/workout")
     @login_required()
     def api_sync_workout():

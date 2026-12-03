@@ -214,3 +214,83 @@ actions.checkin = async (el) => {
   try { const r = await PUT('/api/checkin', { date: todayStr(), feel: +el.dataset.v }); const s = $('#ci-slot'); if (s) paintCheckin(s, r.checkin); } catch (e) { fail(e); }
 };
 })();
+
+// ---------------------------------------------------------------- quick workout (something done on your own)
+(function () {
+const G = window.GP; if (!G) return;
+const { S, actions, POST, toast, fail, val, esc, sheet, closeSheet, todayStr, $ } = G;
+// name, emoji, uses distance?, MET (how hard, for the calorie guess)
+const ACTS = [['walk', 'Walk', '🚶', 1], ['run', 'Run', '🏃', 1], ['bike', 'Bike', '🚴', 1], ['elliptical', 'Elliptical', '⛷️', 0],
+  ['stairs', 'Stairs', '🪜', 0], ['row', 'Rowing', '🚣', 1], ['swim', 'Swim', '🏊', 0], ['weights', 'Weights', '🏋️', 0],
+  ['class', 'Class', '🧘', 0], ['sport', 'Sport', '🏀', 0], ['other', 'Other', '⭐', 0]];
+let Q = { act: 'walk', where: 'treadmill' };
+function met(act, mph) {
+  if (act === 'walk') return mph >= 4 ? 5 : mph >= 3.5 ? 4.3 : mph >= 3 ? 3.5 : mph >= 2.5 ? 3 : 2.8;
+  if (act === 'run') return mph >= 7 ? 11 : mph >= 6 ? 9.8 : mph >= 5 ? 8.3 : 6.5;
+  return { bike: 7, elliptical: 5, stairs: 9, row: 7, swim: 6, weights: 3.5, class: 5, sport: 6.5, other: 4 }[act] || 4;
+}
+const weightLb = () => (S.stats && +S.stats.weight_lb) || 170;
+function nameFor() {
+  const a = ACTS.find((x) => x[0] === Q.act);
+  if (Q.act === 'other' || Q.act === 'sport' || Q.act === 'class') return (val('qw-name') || '').trim() || a[1];
+  if (Q.act === 'walk' || Q.act === 'run') return (Q.where === 'treadmill' ? 'Treadmill ' : '') + a[1];
+  if (Q.act === 'bike') return Q.where === 'treadmill' ? 'Exercise Bike' : 'Bike Ride';
+  return { elliptical: 'Elliptical', stairs: 'Stair Climber', row: 'Rowing Machine', swim: 'Swim', weights: 'Weights' }[Q.act] || a[1];
+}
+function readNums() {
+  let d = parseFloat(val('qw-dist')) || 0, sp = parseFloat(val('qw-speed')) || 0, m = parseFloat(val('qw-min')) || 0;
+  const hasD = (ACTS.find((x) => x[0] === Q.act) || [])[3];
+  if (!hasD) return { d: 0, sp: 0, m };
+  // any two fill in the third
+  if (d && sp && !m) m = d / sp * 60;
+  else if (d && m && !sp) sp = d / (m / 60);
+  else if (sp && m && !d) d = sp * m / 60;
+  return { d, sp, m };
+}
+function paint() {
+  const a = ACTS.find((x) => x[0] === Q.act), hasD = a[3], named = ['other', 'sport', 'class'].indexOf(Q.act) >= 0, place = ['walk', 'run', 'bike'].indexOf(Q.act) >= 0;
+  const box = $('#qw-body'); if (!box) return;
+  box.innerHTML = (place ? '<div class="seg" style="margin-bottom:12px">' + [['treadmill', Q.act === 'bike' ? 'Exercise bike' : 'Treadmill'], ['outside', 'Outside']].map((w) => '<button data-a="qw-where" data-w="' + w[0] + '" class="' + (Q.where === w[0] ? 'on' : '') + '">' + w[1] + '</button>').join('') + '</div>' : '') +
+    (named ? '<div class="field"><label>What did you do?</label><input id="qw-name" maxlength="40" placeholder="' + (Q.act === 'class' ? 'e.g. Yoga, Zumba' : Q.act === 'sport' ? 'e.g. Basketball' : 'e.g. Hiking') + '"></div>' : '') +
+    (hasD ? '<div class="three"><div class="field"><label>Miles</label><input id="qw-dist" class="inputmono" type="number" inputmode="decimal" step="0.1" placeholder="1"></div>' +
+      '<div class="field"><label>Speed (mph)</label><input id="qw-speed" class="inputmono" type="number" inputmode="decimal" step="0.1" placeholder="3"></div>' +
+      '<div class="field"><label>Minutes</label><input id="qw-min" class="inputmono" type="number" inputmode="numeric" placeholder="20"></div></div>' +
+      '<p class="small muted" style="margin:-4px 0 10px;line-height:1.45">Fill in any two and GymPulse works out the third. The treadmill screen shows miles, speed and time.</p>'
+      : '<div class="field"><label>Minutes</label><input id="qw-min" class="inputmono" type="number" inputmode="numeric" placeholder="30"></div>') +
+    '<div id="qw-sum"></div>';
+  box.querySelectorAll('input').forEach((i) => i.addEventListener('input', sum));
+  sum();
+}
+function sum() {
+  const n = readNums(), el = $('#qw-sum'); if (!el) return;
+  if (!n.m) { el.innerHTML = ''; return; }
+  const cal = Math.round(met(Q.act, n.sp) * weightLb() * 0.4536 * (n.m / 60));
+  el.innerHTML = '<div class="qwsum"><b>' + esc(nameFor()) + '</b><br>' + (n.d ? (Math.round(n.d * 100) / 100) + ' mi · ' : '') + (n.sp ? (Math.round(n.sp * 10) / 10) + ' mph · ' : '') + Math.round(n.m) + ' min · about ' + cal + ' cal burned</div>';
+}
+actions['quick-workout'] = () => {
+  Q = { act: 'walk', where: 'treadmill' };
+  sheet('<h2 class="title" style="font-size:24px">Quick workout</h2><p class="sub" style="margin-bottom:14px">Log something you did, and it counts toward your streak and goals.</p>' +
+    '<div class="qwacts">' + ACTS.map((a) => '<button data-a="qw-act" data-v="' + a[0] + '" class="' + (a[0] === Q.act ? 'on' : '') + '"><span>' + a[2] + '</span>' + a[1] + '</button>').join('') + '</div>' +
+    '<div id="qw-body"></div>' +
+    '<div class="field"><label>When</label><input id="qw-date" type="date" value="' + todayStr() + '" max="' + todayStr() + '"></div>' +
+    '<button class="btn block" data-a="qw-save">Save workout</button>');
+  paint();
+};
+actions['qw-act'] = (el) => { Q.act = el.dataset.v; document.querySelectorAll('[data-a=qw-act]').forEach((b) => b.classList.toggle('on', b === el)); paint(); };
+actions['qw-where'] = (el) => { Q.where = el.dataset.w; document.querySelectorAll('[data-a=qw-where]').forEach((b) => b.classList.toggle('on', b === el)); sum(); };
+actions['qw-save'] = async () => {
+  const n = readNums();
+  if (!n.m || n.m <= 0) return toast((ACTS.find((x) => x[0] === Q.act) || [])[3] ? 'Fill in two of miles, speed and minutes.' : 'How many minutes?');
+  if (n.m > 600) return toast('That\'s more than 10 hours. Check the minutes.');
+  const date = val('qw-date') || todayStr(), name = nameFor(), secs = Math.round(n.m * 60);
+  const cal = Math.round(met(Q.act, n.sp) * weightLb() * 0.4536 * (n.m / 60));
+  const note = [n.d ? (Math.round(n.d * 100) / 100) + ' mi' : '', n.sp ? (Math.round(n.sp * 10) / 10) + ' mph' : '', Math.round(n.m) + ' min', 'about ' + cal + ' cal'].filter(Boolean).join(' · ');
+  const end = date === todayStr() ? Math.floor(Date.now() / 1000) : Math.floor(new Date(date + 'T12:00:00').getTime() / 1000) + secs;
+  const cid = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  try {
+    await POST('/api/sync/workout', { cid, plan: 'Quick workout', date, started_at: end - secs, ended_at: end, paused_sec: 0,
+      exercises: [{ cid: cid + 'e', name, kind: 'timed', sets_total: 0, sets_done: 0, completed: true, category: ['weights'].indexOf(Q.act) >= 0 ? 'Strength' : 'Cardio', note, reps: '', seconds: secs, sets: [] }] });
+    closeSheet(); toast('Saved: ' + name + '. Nice!'); G.go('today');
+  } catch (e) { fail(e); }
+};
+})();

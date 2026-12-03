@@ -90,3 +90,27 @@ def test_avatars(app):
     assert bad.status_code == 400
     c.delete("/api/me/avatar", headers=H)
     assert pat.get("/api/avatar/%d" % me).status_code == 404
+
+
+def test_discard_unfinished_by_phone_id(app):
+    c = client(app); setup_admin(c)
+    t = int(dt.datetime.now().timestamp())
+    c.post("/api/sync/workout", json={"cid": "live1", "plan": "Push", "date": dt.date.today().isoformat(), "started_at": t,
+                                      "exercises": [{"cid": "e", "name": "Bench", "kind": "sets", "sets_total": 3}]}, headers=H)
+    assert c.get("/api/session/active").get_json()["session"]
+    assert c.delete("/api/sync/workout/live1", headers=H).status_code == 200
+    assert not c.get("/api/session/active").get_json()["session"]
+
+
+def test_quick_workout_counts(app):
+    c = client(app); setup_admin(c)
+    today = dt.date.today().isoformat()
+    t = int(dt.datetime.now().timestamp())
+    r = c.post("/api/sync/workout", json={"cid": "q1", "plan": "Quick workout", "date": today, "started_at": t - 1200, "ended_at": t,
+                                          "exercises": [{"cid": "q1e", "name": "Treadmill Walk", "kind": "timed", "sets_total": 0,
+                                                         "sets_done": 0, "completed": True, "category": "Cardio",
+                                                         "note": "1 mi · 3 mph · 20 min", "seconds": 1200, "sets": []}]}, headers=H)
+    assert r.status_code == 200
+    d = c.get("/api/day?date=" + today).get_json()
+    assert d["sessions"][0]["plan"] == "Quick workout" and d["sessions"][0]["exercises"][0]["name"] == "Treadmill Walk"
+    assert c.get("/api/progress?today=" + today).get_json()["streak"] >= 1

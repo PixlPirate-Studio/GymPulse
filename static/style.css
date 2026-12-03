@@ -960,3 +960,12 @@ h2 .vchk svg{width:17px;height:17px}
 .stepper input{flex:1;text-align:center;font-size:24px!important;min-width:0}
 .stp{width:56px;flex:none;border-radius:14px;border:1px solid var(--line);background:var(--raise);color:var(--text);font-size:26px;font-weight:800;cursor:pointer}
 .stp:active{background:var(--P2);color:#fff}
+/* quick workout */
+.btn.qwbtn{background:#7A4BA0;color:#fff;margin-top:12px;border:0}
+.btn.qwbtn .ic{stroke:#fff}
+.qwacts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+.qwacts button{min-height:64px;border-radius:14px;border:1px solid var(--line);background:var(--raise);color:var(--text);font:inherit;font-size:12px;font-weight:700;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer}
+.qwacts button span{font-size:20px}
+.qwacts button.on{background:var(--P2);border-color:var(--P2);color:#fff}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.qwsum{background:var(--raise);border-radius:14px;padding:12px 14px;margin:4px 0 14px;line-height:1.5}

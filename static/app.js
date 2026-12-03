@@ -43,6 +43,7 @@ const P = {
   drop: 'M12 3s6 6.4 6 11a6 6 0 01-12 0c0-4.6 6-11 6-11z',
   link: 'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1',
   camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 17a4 4 0 100-8 4 4 0 000 8z',
+  bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
   play: 'M10 8.5v7l5.5-3.5L10 8.5zM12 3a9 9 0 110 18 9 9 0 010-18z',
   moon: 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z',
   edit: 'M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z'
@@ -362,6 +363,15 @@ async function syncNow() {
   } catch (e) { if (!e.offline && e.status === 400) { /* bad data: keep it, don't loop forever */ d.dirty = false; persistDoc(); } }
   finally { syncing = false; paintBanner(); }
 }
+// Throw away the workout in progress, on the phone and on the server.
+async function discardDoc() {
+  const d = S.doc; clearTimeout(syncTimer);
+  S.doc = null; persistDoc(); bindDoc(); paintBanner(); stopTimer(); S.focus = null;
+  if (!d) return;
+  for (let i = 0; i < 40 && syncing; i++) await new Promise((r) => setTimeout(r, 100));     // let a save in flight land first
+  try { await DEL('/api/sync/workout/' + encodeURIComponent(d.cid), { quiet: true }); } catch (e) {}
+  if (d.session_id) { try { await DEL('/api/session/' + d.session_id, { quiet: true }); } catch (e) {} }
+}
 function docFromServer(act) {
   const s = act.session, d = { uid: S.me.id, cid: s.cid || 's' + s.id, session_id: s.id, plan: s.plan, date: s.date, started_at: s.started_at, nextId: 1, exercises: [] };
   act.exercises.forEach((e) => { d.nextId = Math.max(d.nextId, e.id + 1); d.exercises.push({ id: e.id, serverId: e.id, cid: e.cid || 's' + e.id, routine_id: e.routine_id, name: e.name, kind: e.kind, sets_total: e.sets_total, sets_done: e.sets_done, completed: e.completed, category: e.category, note: e.note, reps: e.reps, seconds: e.seconds, logs: (e.logs || []).map((l) => ({ set_no: l.set_no, weight_lb: l.weight_lb, reps: l.reps })), last: e.last || null, best: 0 }); });
@@ -504,6 +514,7 @@ async function viewToday() {
       '<button class="c1" data-a="add-food" data-meal="' + defaultMeal() + '">' + I('food') + '<span><b>Log food</b><small>' + (dy ? r0(Math.abs(left)).toLocaleString() + (left < 0 ? ' over' : ' left') : 'Food diary') + '</small></span></button>' +
       '<button class="c3" data-a="quick-timer">' + I('clock') + '<span><b>Timer</b><small>Countdown</small></span></button></div>';
     if (!restDay) h += list.length ? '<button class="btn block big" data-a="start-workout">' + IF(PLAY) + 'Start workout</button>' : '<button class="btn block big" data-a="tab" data-t="train">Plan my workout</button>';
+    h += '<button class="btn block qwbtn" data-a="quick-workout">' + I('bolt') + 'Quick workout</button><p class="small muted" style="text-align:center;margin:6px 0 14px">Did something on your own, like a walk on the treadmill? Log it here.</p>';
     h += ext('recapCard');
     setApp(h); ensureTick(); return;
   }
@@ -1235,7 +1246,7 @@ const actions = {
     const d = S.doc, id = S.session.id; if (!d) return;
     if (!d.exercises.some((e) => e.sets_done > 0 || e.completed)) {
       if (!confirm('Nothing has been done yet, so there\'s nothing to save. End this workout?')) return;
-      S.doc = null; persistDoc(); bindDoc(); paintBanner(); stopTimer(); S.focus = null; return go('today');
+      await discardDoc(); toast('Workout ended.'); return go('today');
     }
     d.paused_sec = Math.round(sessPausedMs() / 1000); d.ended_at = Math.floor(Date.now() / 1000);
     try { localStorage.removeItem(sessKey(id)); } catch (e) {}
@@ -1244,9 +1255,7 @@ const actions = {
   },
   async 'discard-workout'() {
     if (!confirm('Discard this workout? It will not be saved.')) return;
-    const d = S.doc; S.doc = null; persistDoc(); bindDoc(); paintBanner();
-    if (d && d.session_id) { try { await DEL('/api/session/' + d.session_id, { quiet: true }); } catch (e) {} }
-    stopTimer(); S.focus = null; go('today');
+    await discardDoc(); toast('Workout discarded.'); go('today');
   },
   'timer-reset'() { stopTimer(); },
   'timer-adj'(el) { adjustTimer(+el.dataset.d); },
