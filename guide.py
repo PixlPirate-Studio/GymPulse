@@ -49,8 +49,10 @@ G = [
      ["seated row", "cable row", "seated cable row", "seated row machine"], "Mid back and biceps",
      ["Find a machine with a seat that stays still, facing a stack of weight plates. You choose the weight with a pin "
       "in the stack. This is not the gliding rowing machine (that one is cardio, with no weight stack).",
-      "Sit with your feet on the plates and knees slightly bent.", "Sit up tall and hold the handle with arms straight."],
-     ["Pull the handle to your belly button.", "Squeeze your shoulder blades together for 1 second.", "Return slowly."],
+      "If it has a chest pad (most Planet Fitness gyms): set the seat so the handles line up with your chest, "
+      "then sit facing the pad with your chest against it.",
+      "If it has foot plates and a cable instead: feet on the plates, knees slightly bent, sit up tall holding the handle."],
+     ["Pull the handles toward your belly, elbows close to your sides.", "Squeeze your shoulder blades together for 1 second.", "Return slowly."],
      ["Rocking your whole body back and forth.", "Rounding your shoulders forward.", "Shrugging up."],
      "Keep your chest proud, like you are showing off a logo on your shirt."),
     ("shoulder-press", "Shoulder Press Machine", "Shoulders", "sets", 3, "10-12", 75,
