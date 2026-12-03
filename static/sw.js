@@ -2,7 +2,7 @@
 //  1. Shows rest-timer and reminder alerts (Web Push) even when the phone is locked.
 //  2. Keeps a copy of the app itself so it still opens with no signal at the gym.
 //     It never stores your data (that is kept by the app in the page); API calls always go to the server.
-const CACHE = 'gympulse-shell-v36';
+const CACHE = 'gympulse-shell-v37';
 const SHELL = ['/', '/static/anim.js', '/static/app.js', '/static/features.js', '/static/more.js', '/static/hevy.js', '/static/extras.js', '/static/style.css', '/manifest.webmanifest',
   '/static/icons/icon-192.png', '/static/icons/apple-touch-icon.png',
   '/static/fonts/archivo-black-latin-400-normal.woff2', '/static/fonts/barlow-latin-400-normal.woff2',

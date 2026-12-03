@@ -438,6 +438,12 @@ actions.plates = (el) => {
   const i = $('#pc-w'); if (i) { i.addEventListener('input', renderPlates); if (!from) setTimeout(() => i.focus(), 200); }
   renderPlates();
 };
+// One-line plate hint for the set pop-up (standard 45 lb bar).
+X.plateLine = (total) => {
+  total = +total || 0; if (total <= 45) return '';
+  const r = platesFor(total, 45), groups = {}; r.out.forEach((p) => { groups[p] = (groups[p] || 0) + 1; });
+  return r.out.length ? 'On a 45 lb bar, each side: ' + Object.keys(groups).sort((a, b) => b - a).map((p) => groups[p] + ' × ' + p).join(', ') + (r.left ? ' (' + r.left + ' lb short)' : '') : '';
+};
 actions['pc-bar'] = (el) => { PC.bar = +el.dataset.b; document.querySelectorAll('#pc-bars button').forEach((b) => b.classList.toggle('on', +b.dataset.b === PC.bar)); renderPlates(); };
 
 // =================================================================== weekly recap

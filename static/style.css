@@ -955,3 +955,8 @@ h2 .vchk{width:24px;height:24px;vertical-align:2px}
 h2 .vchk svg{width:17px;height:17px}
 .vtxt{color:var(--text)}
 .seg button{padding:0 6px}
+/* set pop-up */
+.stepper{display:flex;gap:10px;align-items:stretch}
+.stepper input{flex:1;text-align:center;font-size:24px!important;min-width:0}
+.stp{width:56px;flex:none;border-radius:14px;border:1px solid var(--line);background:var(--raise);color:var(--text);font-size:26px;font-weight:800;cursor:pointer}
+.stp:active{background:var(--P2);color:#fff}

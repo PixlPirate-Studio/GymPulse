@@ -423,21 +423,41 @@ function lastLine(e) {
 }
 const SET_KINDS = [['', 'Normal'], ['w', 'Warm-up'], ['d', 'Drop'], ['f', 'Failure']];
 const KIND_TAG = { w: 'W', d: 'D', f: 'F' };
+// What to prefill for set n: this workout's earlier set, the "add weight" suggestion, or last time.
+function setDefaults(e, n) {
+  const logs = e.logs || [], mine = logs.find((l) => l.set_no === n);
+  if (mine) return { w: mine.weight_lb, r: mine.reps, k: mine.kind || '', rpe: mine.rpe || '' };
+  const prev = logs.filter((l) => l.set_no < n && l.kind !== 'w').sort((a, b) => b.set_no - a.set_no)[0];
+  const ls = (e.last && e.last.sets) || [], lastSet = ls.filter((l) => l.kind !== 'w').find((l) => l.set_no === n) || ls[ls.length - 1] || {};
+  const sug = e.suggest && !logs.some((l) => l.kind !== 'w') ? e.suggest : null;
+  const w = prev ? prev.weight_lb : sug ? sug.weight_lb : (lastSet.weight_lb || '');
+  const r = prev ? prev.reps : (lastSet.reps || (String(e.reps || '').match(/\d+/) || [''])[0]);
+  return { w, r, k: '', rpe: '' };
+}
 function setLogBlock(e) {
-  const next = Math.min(e.sets_total, e.sets_done + 1), logs = e.logs || [];
-  const prevLog = logs.find((l) => l.set_no === next) || logs.find((l) => l.set_no === e.sets_done) || {};
-  const ls = (e.last && e.last.sets) || [], lastSet = ls.find((l) => l.set_no === next) || ls[ls.length - 1] || {};
-  const sug = !logs.length && e.suggest ? e.suggest : null;
-  const w = prevLog.weight_lb != null ? prevLog.weight_lb : sug ? sug.weight_lb : (lastSet.weight_lb || ''), r = prevLog.reps != null ? prevLog.reps : (lastSet.reps || '');
-  let h = '<div class="logbox"><div class="eyebrow" style="font-size:10px">Set ' + next + ' · what did you lift?</div><div class="row gap8" style="margin-top:6px">' +
-    '<div class="field" style="margin:0;flex:1"><label>Weight (lb) <button class="platelink" data-a="plates" data-from="lw">Plates</button></label><input id="lw" class="inputmono" type="number" inputmode="decimal" step="0.5" min="0" placeholder="0" value="' + esc(w === 0 ? '' : w) + '"></div>' +
-    '<div class="field" style="margin:0;flex:1"><label>Reps</label><input id="lr" class="inputmono" type="number" inputmode="numeric" min="0" placeholder="0" value="' + esc(r === 0 ? '' : r) + '"></div></div>' +
-    '<div class="setkind"><div class="seg sm">' + SET_KINDS.map((k) => '<button data-a="set-kind" data-k="' + k[0] + '" class="' + ((S.setKind || '') === k[0] ? 'on' : '') + '">' + k[1] + '</button>').join('') + '</div>' +
-    '<select id="lrpe" aria-label="How hard was it (RPE)"><option value="">How hard was it? (optional)</option>' + [6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((v) => '<option value="' + v + '">' + v + (v === 10 ? ' · all-out' : v === 6 ? ' · easy' : v === 8 ? ' · 2 reps left' : '') + '</option>').join('') + '</select></div>' + lastLine(e) +
+  const logs = e.logs || [], sug = !logs.length && e.suggest ? e.suggest : null;
+  let h = '<div class="logbox">' + (e.sets_done < e.sets_total ? '<div class="small muted" style="line-height:1.45">Tap <b class="soft">Set ' + (e.sets_done + 1) + '</b> above when you finish it, then enter your weight and reps.</div>' : '') + lastLine(e) +
     (sug ? '<div class="goup">' + IF(FLAME) + '<span>You hit every rep the last 2 times at ' + lbs(sug.from) + ' lb. <b>Try ' + lbs(sug.weight_lb) + ' lb today.</b> If you can\'t get ' + (sug.reps || 'all your') + ' reps, go back down.</span></div>' : '');
   if (logs.length) h += '<div class="loglist">' + logs.slice().sort((a, b) => a.set_no - b.set_no).map((l) => '<span class="logchip' + (l.pr ? ' pr' : '') + '">' + (l.pr ? '★ ' : '') + (KIND_TAG[l.kind] ? '<em>' + KIND_TAG[l.kind] + '</em> ' : '') + 'Set ' + l.set_no + ': ' + (l.weight_lb ? lbs(l.weight_lb) + ' lb × ' : '') + l.reps + (l.rpe ? ' @' + l.rpe : '') + '</span>').join('') + '</div>';
   return h + (slugFor(e.name) ? '' : '<button class="howto" data-a="howto" data-name="' + esc(e.name) + '">How to do this</button>') + '</div>';
 }
+// The pop-up for one set: weight, reps, type and effort, then Save.
+function setSheet(el) {
+  const e = docEx(el.dataset.id); if (!e) return;
+  const n = +el.dataset.n, done = n <= e.sets_done, dv = setDefaults(e, n);
+  S.setKind = dv.k;
+  const step = (id, d, lab) => '<button class="stp" data-a="set-step" data-f="' + id + '" data-d="' + d + '" aria-label="' + lab + '">' + (d > 0 ? '+' : '−') + '</button>';
+  sheet('<div class="eyebrow" style="font-size:11px">' + esc(e.name) + '</div><h2 class="title" style="font-size:26px;margin:4px 0 14px">Set ' + n + ' of ' + e.sets_total + (done ? ' <span class="small muted" style="font-family:inherit;font-size:13px">done</span>' : '') + '</h2>' +
+    '<div class="field"><label>Weight (lb)</label><div class="stepper">' + step('lw', -5, 'Less weight') + '<input id="lw" class="inputmono" type="number" inputmode="decimal" step="0.5" min="0" placeholder="0" value="' + esc(dv.w === 0 ? '' : dv.w) + '">' + step('lw', 5, 'More weight') + '</div><div id="plate-line" class="small muted" style="margin-top:6px;min-height:1em"></div></div>' +
+    '<div class="field"><label>Reps</label><div class="stepper">' + step('lr', -1, 'One less rep') + '<input id="lr" class="inputmono" type="number" inputmode="numeric" min="0" placeholder="0" value="' + esc(dv.r === 0 ? '' : dv.r) + '">' + step('lr', 1, 'One more rep') + '</div></div>' +
+    '<div class="setkind"><div class="seg sm">' + SET_KINDS.map((k) => '<button data-a="set-kind" data-k="' + k[0] + '" class="' + (dv.k === k[0] ? 'on' : '') + '">' + k[1] + '</button>').join('') + '</div>' +
+    '<select id="lrpe" aria-label="How hard was it (RPE)"><option value="">How hard was it? (optional)</option>' + [6, 7, 7.5, 8, 8.5, 9, 9.5, 10].map((v) => '<option value="' + v + '"' + (+dv.rpe === v ? ' selected' : '') + '>' + v + (v === 10 ? ' · all-out' : v === 6 ? ' · easy' : v === 8 ? ' · 2 reps left' : '') + '</option>').join('') + '</select></div>' +
+    lastLine(e) +
+    '<button class="btn block" style="margin-top:14px" data-a="set-save" data-id="' + e.id + '" data-n="' + n + '" data-secs="' + el.dataset.secs + '" data-name="' + esc(e.name) + '">' + (done ? 'Save changes' : 'Save set ' + n) + '</button>' +
+    (done ? '<button class="btn danger block" style="margin-top:10px" data-a="set-undo" data-id="' + e.id + '" data-n="' + n + '">Mark set ' + n + ' as not done</button>' : ''));
+  paintPlateLine(); const lw = $('#lw'); if (lw) lw.addEventListener('input', paintPlateLine);
+}
+function paintPlateLine() { const p = $('#plate-line'); if (p) p.textContent = ext('plateLine', val('lw')) || ''; }
 
 async function viewToday() {
   await loadToday();
@@ -513,7 +533,7 @@ async function viewToday() {
         for (let n = 1; n <= e.sets_total; n++) h += '<button class="setbtn' + (n <= e.sets_done ? ' on' : '') + '" data-a="set" data-id="' + e.id + '" data-n="' + n + '" data-done="' + e.sets_done + '" data-secs="' + x.secs + '" data-name="' + esc(e.name) + '">' + (n <= e.sets_done ? I('check') : '<span class="o"></span>') + 'Set ' + n + '</button>';
         h += '</div>' + setLogBlock(e);
         h += (quick ? '' : '<div id="rest-slot">' + (timer ? timerPanel() : '') + '</div>');
-        if (!timer || quick) h += '<div class="buzz" style="color:var(--muted)">' + I('bell') + 'Fill in what you lifted, then tap the set. Your ' + mmss(x.secs) + ' rest starts automatically.</div>';
+        if (!timer || quick) h += '<div class="buzz" style="color:var(--muted)">' + I('bell') + 'After you save a set, your ' + mmss(x.secs) + ' rest starts automatically.</div>';
       } else {
         h += (quick ? '' : '<div id="rest-slot">' + (timer && timer.exId === e.id ? timerPanel() : '') + '</div>');
         if (!(timer && timer.exId === e.id)) h += '<div class="row gap8"><button class="btn" style="flex:1;min-height:48px" data-a="timed-start" data-id="' + e.id + '" data-secs="' + x.secs + '" data-name="' + esc(e.name) + '">' + IF(PLAY) + 'Start ' + mmss(x.secs) + '</button></div>';
@@ -1161,30 +1181,42 @@ const actions = {
     if (e.kind === 'sets') { e.sets_done = e.completed ? 0 : e.sets_total; e.completed = e.sets_done >= e.sets_total ? 1 : 0; } else e.completed = e.completed ? 0 : 1;
     saveDoc(); S.focus = null; go('today');
   },
-  set(el) {
+  set(el) { setSheet(el); },
+  'set-step'(el) {
+    const i = $('#' + el.dataset.f); if (!i) return;
+    const v = Math.max(0, (parseFloat(i.value) || 0) + (+el.dataset.d));
+    i.value = el.dataset.f === 'lr' ? Math.round(v) : Math.round(v * 2) / 2;
+    paintPlateLine();
+  },
+  'set-undo'(el) {
     const e = docEx(el.dataset.id); if (!e) return;
-    const n = +el.dataset.n, done = e.sets_done, sets = n === done ? n - 1 : n;
-    e.logs = e.logs || [];
-    if (sets > done) {
-      const w = parseFloat(val('lw')) || 0, r = parseInt(val('lr'), 10) || 0;
-      if (w > 0 || r > 0) {
-        e.logs = e.logs.filter((l) => l.set_no !== n);
-        const lg = { set_no: n, weight_lb: Math.round(w * 10) / 10, reps: r, kind: S.setKind || '', rpe: parseFloat(val('lrpe')) || 0 };
-        S.setKind = '';
-        if (lg.kind !== 'w' && e.best > 0 && e1rm(w, r) > e.best + 0.05) { lg.pr = true; toast('New personal best! ' + (w ? lbs(w) + ' lb × ' : '') + r + ' \ud83c\udf89'); }
-        e.logs.push(lg);
-      }
-    } else e.logs = e.logs.filter((l) => l.set_no <= sets);
+    const n = +el.dataset.n;
+    e.sets_done = n - 1; e.logs = (e.logs || []).filter((l) => l.set_no < n); e.completed = 0;
+    saveDoc(); closeSheet(); go('today');
+  },
+  'set-save'(el) {
+    const e = docEx(el.dataset.id); if (!e) return;
+    const n = +el.dataset.n, done = e.sets_done, w = parseFloat(val('lw')) || 0, r = parseInt(val('lr'), 10) || 0;
+    e.logs = (e.logs || []).filter((l) => l.set_no !== n);
+    if (w > 0 || r > 0) {
+      const lg = { set_no: n, weight_lb: Math.round(w * 10) / 10, reps: r, kind: S.setKind || '', rpe: parseFloat(val('lrpe')) || 0 };
+      if (lg.kind !== 'w' && e.best > 0 && e1rm(w, r) > e.best + 0.05) { lg.pr = true; toast('New personal best! ' + (w ? lbs(w) + ' lb × ' : '') + r + ' 🎉'); }
+      e.logs.push(lg);
+    }
+    S.setKind = '';
+    closeSheet();
+    if (n <= done) { saveDoc(); return go('today'); }     // just fixing an earlier set
+    const sets = n;
     e.sets_done = sets; e.completed = sets >= e.sets_total ? 1 : 0;
     saveDoc();
     // Superset: go straight to the partner exercise; rest only after both are done for this round.
     const pt = partnerOf(e);
-    if (sets > done && pt && !pt.completed && pt.sets_done < Math.min(sets, pt.sets_total)) {
+    if (pt && !pt.completed && pt.sets_done < Math.min(sets, pt.sets_total)) {
       if (timer && !(timer.kind === 'quick')) stopTimer();
       S.focus = pt.id; toast('Superset: now ' + pt.name + ', no rest'); return go('today');
     }
-    if (sets > done && pt && pt.id === S.focusFrom && !e.completed) { S.focus = pt.id; }
-    if (sets > done && S.profile.auto_rest && !e.completed) startTimer(+el.dataset.secs, 'Rest · ' + el.dataset.name, { exId: e.id });
+    if (pt && pt.id === S.focusFrom && !e.completed) { S.focus = pt.id; }
+    if (S.profile.auto_rest && !e.completed) startTimer(+el.dataset.secs, 'Rest · ' + el.dataset.name, { exId: e.id });
     else if (e.completed) { if (timer) stopTimer(); S.focus = null; toast(el.dataset.name + ' done. Nice!'); }
     go('today');
   },
