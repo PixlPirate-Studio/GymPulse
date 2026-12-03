@@ -412,7 +412,7 @@ async function fetchLast() {
   await Promise.all(d.exercises.filter((e) => e.kind === 'sets' && !e.last).map(async (e) => {
     try { const r = await GET('/api/exercise-history?name=' + encodeURIComponent(e.name), { quiet: true }); e.last = r.last; e.best = r.best_e1rm || 0; e.suggest = r.suggest || null; } catch (x) {}
   }));
-  persistDoc(); if (S.tab === 'today' && !S.pageFn && S.doc === d && !d.ended_at && !(document.activeElement && document.activeElement.tagName === 'INPUT')) go('today');
+  persistDoc(); if (S.tab === 'train' && !S.pageFn && S.doc === d && !d.ended_at && !(document.activeElement && document.activeElement.tagName === 'INPUT')) goWork();
 }
 const exSecs = (e) => ({ secs: e.seconds || (e.kind === 'timed' ? 300 : 75), note: e.note || '', cat: e.category || '' });
 const exSub = (e) => e.kind === 'timed' ? mmss(e.seconds) + ' timer' : e.sets_total + ' sets' + (e.reps ? ' of ' + esc(e.reps) + ' reps' : '') + ' · rest ' + mmss(e.seconds);
@@ -475,16 +475,21 @@ function setSheet(el) {
 }
 function paintPlateLine() { const p = $('#plate-line'); if (p) p.textContent = ext('plateLine', val('lw')) || ''; }
 
-async function viewToday() {
-  await loadToday();
+// Today is always the home dashboard. A workout in progress lives on the Train tab.
+const viewToday = () => renderToday('home');
+const viewWorkout = () => renderToday('work');
+function goWork() { go(S.session ? 'train' : 'today'); }
+async function renderToday(mode, loaded) {
+  if (!loaded) await loadToday();
   const s = S.session, p = S.prog;
   let h = '';
-  if (!s) {
+  if (!s || mode !== 'work') {
     const list = S.routine.filter((r) => r.plan === S.plan);
     const [dy, wt] = await Promise.all([GET('/api/diary?date=' + todayStr(), { quiet: true }).catch(() => null), GET('/api/water?date=' + todayStr(), { quiet: true }).catch(() => null)]);
     const first = (S.me.display_name || S.me.name || S.me.username || '').split(' ')[0];
     const now = new Date(), hr = now.getHours(), greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     const dateEb = now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
+    if (s) h += '<button class="resumebar" data-a="tab" data-t="train"><span class="dot"></span><span class="grow"><b>Workout in progress</b><small>' + esc(s.plan || 'Workout') + ' · <span id="sess-clock">' + hms(sessElapsed()) + '</span></small></span><span class="rb">Resume' + I('next') + '</span></button>';
     h += pageHead(esc(dateEb), greet + ',<br>' + esc(first), bell() + themeBtn() + '<button class="me-av" data-a="tab" data-t="me" aria-label="Me">' + (avImg(S.me.id) || esc((first[0] || '?').toUpperCase())) + '</button>');
     if (S.doc && S.doc.ended_at) h += '<div class="card hi tight small">Your last workout is saved on this phone and will upload as soon as you are online.</div>';
     if (isIOS() && !isStandalone()) h += '<div class="card hi tight"><b>Install ' + brand() + ' on your iPhone</b><div class="small muted" style="margin-top:4px">Tap the Share button in Safari, then "Add to Home Screen". It opens full screen and can buzz you when a rest is over.</div></div>';
@@ -513,7 +518,8 @@ async function viewToday() {
     h += '<div class="qt"><button class="c2" data-a="water-quick">' + I('drop') + '<span><b>+ 8 oz</b><small>Add water</small></span></button>' +
       '<button class="c1" data-a="add-food" data-meal="' + defaultMeal() + '">' + I('food') + '<span><b>Log food</b><small>' + (dy ? r0(Math.abs(left)).toLocaleString() + (left < 0 ? ' over' : ' left') : 'Food diary') + '</small></span></button>' +
       '<button class="c3" data-a="quick-timer">' + I('clock') + '<span><b>Timer</b><small>Countdown</small></span></button></div>';
-    if (!restDay) h += list.length ? '<button class="btn block big" data-a="start-workout">' + IF(PLAY) + 'Start workout</button>' : '<button class="btn block big" data-a="tab" data-t="train">Plan my workout</button>';
+    if (s) h += '<button class="btn block big" data-a="tab" data-t="train">' + IF(PLAY) + 'Back to my workout</button>';
+    else if (!restDay) h += list.length ? '<button class="btn block big" data-a="start-workout">' + IF(PLAY) + 'Start workout</button>' : '<button class="btn block big" data-a="tab" data-t="train">Plan my workout</button>';
     h += '<button class="btn block qwbtn" data-a="quick-workout">' + I('bolt') + 'Quick workout</button><p class="small muted" style="text-align:center;margin:6px 0 14px">Did something on your own, like a walk on the treadmill? Log it here.</p>';
     h += ext('recapCard');
     setApp(h); ensureTick(); return;
@@ -615,7 +621,7 @@ function swapSheet() {
     (shown === same ? '<button class="btn alt block" data-a="swap-all" style="margin-bottom:4px">Show every exercise</button>' : '') +
     (c.mode === 'session' && ex.routine_id ? '<label class="check" style="margin:10px 0 4px"><input type="checkbox" id="swap-save" checked> Also change it in my saved workout</label>' : ''));
 }
-function refreshAfterEx() { if (S.pageFn) S.pageFn(); else go('today'); }
+function refreshAfterEx() { if (S.pageFn) S.pageFn(); else goWork(); }
 function quickTimerSheet() {
   sheet('<h2 class="title" style="font-size:22px">Quick countdown</h2><p class="sub" style="margin-bottom:14px">A timer for anything: a plank, a stretch, an extra rest.</p>' +
     '<div class="chips" style="flex-wrap:wrap;overflow:visible">' + [[30, '0:30'], [60, '1:00'], [90, '1:30'], [120, '2:00'], [180, '3:00'], [300, '5:00'], [600, '10:00'], [900, '15:00']].map((c) => '<button data-a="qt-go" data-s="' + c[0] + '">' + c[1] + '</button>').join('') + '</div>' +
@@ -640,6 +646,7 @@ const LVL_TXT = [['Just starting', 'Your very first weeks. Seated machines only,
 const exMeta = (e) => e.kind === 'timed' ? mmss(e.seconds) + ' timer' : e.sets_total + ' sets of ' + esc(e.reps);
 async function viewTrain() {
   await loadToday();
+  if (S.session) return renderToday('work', true);
   const t = S.tr;
   const pv = await GET('/api/programs/preview?level=' + t.level + '&minutes=' + t.minutes);
   let h = pageHead('Plan your session', 'Train', themeBtn());
@@ -1147,10 +1154,10 @@ const actions = {
   'train-level'(el) { S.tr.level = +el.dataset.v; rerenderTrain(); },
   'train-len'(el) { S.tr.minutes = +el.dataset.v; rerenderTrain(); },
   async 'train-build'() {
-    try { const r = await POST('/api/programs/build', { level: S.tr.level, minutes: S.tr.minutes }); setPlan(r.plan); toast('Workout ready: ' + r.plan); go('today'); } catch (e) { fail(e); }
+    try { const r = await POST('/api/programs/build', { level: S.tr.level, minutes: S.tr.minutes }); setPlan(r.plan); toast('Workout ready: ' + r.plan); goWork(); } catch (e) { fail(e); }
   },
   async 'train-go'() {
-    if (S.session) return go('today');
+    if (S.session) return goWork();
     try { const r = await POST('/api/programs/build', { level: S.tr.level, minutes: S.tr.minutes }); setPlan(r.plan); const rt = await GET('/api/routine'); S.routine = rt.routine; S.plans = rt.plans; actions['start-workout'](); } catch (e) { fail(e); }
   },
   async 'water-quick'(el) {
@@ -1162,7 +1169,7 @@ const actions = {
     const list = S.routine.filter((r) => r.plan === S.plan); if (!list.length) return;
     const d = { uid: S.me.id, cid: 'w' + uid8(), plan: S.plan, date: todayStr(), started_at: Math.floor(Date.now() / 1000), nextId: 1, exercises: [] };
     list.forEach((r) => { const id = d.nextId++; d.exercises.push({ id, cid: 'e' + id, routine_id: r.id, name: r.name, kind: r.kind, sets_total: r.sets_total, sets_done: 0, completed: 0, category: r.category, note: r.note, reps: r.reps, seconds: r.seconds, ss: r.superset || 0, logs: [], last: null, best: 0 }); });
-    S.doc = d; bindDoc(); saveDoc(); S.focus = null; go('today'); fetchLast();
+    S.doc = d; bindDoc(); saveDoc(); S.focus = null; goWork(); fetchLast();
   },
   async 'repeat-workout'(el) {
     if (S.doc && !S.doc.ended_at) return toast('Finish or discard the workout you\'re doing first.');
@@ -1170,7 +1177,7 @@ const actions = {
     if (!r.exercises.length) return toast('That workout had no exercises.');
     const d = { uid: S.me.id, cid: 'w' + uid8(), plan: r.plan, date: todayStr(), started_at: Math.floor(Date.now() / 1000), nextId: 1, exercises: [] };
     r.exercises.forEach((x) => { const id = d.nextId++; d.exercises.push({ id, cid: 'e' + id, routine_id: null, name: x.name, kind: x.kind, sets_total: x.sets_total, sets_done: 0, completed: 0, category: x.category, note: x.note, reps: x.reps, seconds: x.seconds, ss: 0, logs: [], last: null, best: 0 }); });
-    S.doc = d; bindDoc(); saveDoc(); S.focus = null; closePage(); toast('Started ' + r.plan + ' again. Last time\'s weights are shown on each exercise.'); go('today'); fetchLast();
+    S.doc = d; bindDoc(); saveDoc(); S.focus = null; closePage(); toast('Started ' + r.plan + ' again. Last time\'s weights are shown on each exercise.'); goWork(); fetchLast();
   },
   'folder-toggle'(el) { let c = {}; try { c = JSON.parse(localStorage.getItem('gp_folders_closed') || '{}'); } catch (e) {} if (c[el.dataset.f]) delete c[el.dataset.f]; else c[el.dataset.f] = 1; try { localStorage.setItem('gp_folders_closed', JSON.stringify(c)); } catch (e) {} refreshView(); },
   async 'plan-folder'() {
@@ -1188,15 +1195,15 @@ const actions = {
     try { S.folders = (await PUT('/api/plan-folders', { plan: S.plan, folder: f })).folders; closeSheet(); toast(f ? 'Moved to ' + f + '.' : 'Taken out of the folder.'); } catch (e) { fail(e); }
   },
   'start-empty'() {
-    if (S.doc && !S.doc.ended_at) return go('today');
+    if (S.doc && !S.doc.ended_at) return goWork();
     S.doc = { uid: S.me.id, cid: 'w' + uid8(), plan: 'Quick workout', date: todayStr(), started_at: Math.floor(Date.now() / 1000), nextId: 1, exercises: [] };
-    bindDoc(); saveDoc(); S.focus = null; go('today');
+    bindDoc(); saveDoc(); S.focus = null; goWork();
   },
-  focus(el) { S.focus = +el.dataset.id; go('today'); },
+  focus(el) { S.focus = +el.dataset.id; goWork(); },
   'toggle-ex'(el) {
     const e = docEx(el.dataset.id); if (!e) return;
     if (e.kind === 'sets') { e.sets_done = e.completed ? 0 : e.sets_total; e.completed = e.sets_done >= e.sets_total ? 1 : 0; } else e.completed = e.completed ? 0 : 1;
-    saveDoc(); S.focus = null; go('today');
+    saveDoc(); S.focus = null; goWork();
   },
   set(el) { setSheet(el); },
   'set-step'(el) {
@@ -1209,7 +1216,7 @@ const actions = {
     const e = docEx(el.dataset.id); if (!e) return;
     const n = +el.dataset.n;
     e.sets_done = n - 1; e.logs = (e.logs || []).filter((l) => l.set_no < n); e.completed = 0;
-    saveDoc(); closeSheet(); go('today');
+    saveDoc(); closeSheet(); goWork();
   },
   'set-save'(el) {
     const e = docEx(el.dataset.id); if (!e) return;
@@ -1222,7 +1229,7 @@ const actions = {
     }
     S.setKind = '';
     closeSheet();
-    if (n <= done) { saveDoc(); return go('today'); }     // just fixing an earlier set
+    if (n <= done) { saveDoc(); return goWork(); }     // just fixing an earlier set
     const sets = n;
     e.sets_done = sets; e.completed = sets >= e.sets_total ? 1 : 0;
     saveDoc();
@@ -1230,23 +1237,23 @@ const actions = {
     const pt = partnerOf(e);
     if (pt && !pt.completed && pt.sets_done < Math.min(sets, pt.sets_total)) {
       if (timer && !(timer.kind === 'quick')) stopTimer();
-      S.focus = pt.id; toast('Superset: now ' + pt.name + ', no rest'); return go('today');
+      S.focus = pt.id; toast('Superset: now ' + pt.name + ', no rest'); return goWork();
     }
     if (pt && pt.id === S.focusFrom && !e.completed) { S.focus = pt.id; }
     if (S.profile.auto_rest && !e.completed) startTimer(+el.dataset.secs, 'Rest · ' + el.dataset.name, { exId: e.id });
     else if (e.completed) { if (timer) stopTimer(); S.focus = null; toast(el.dataset.name + ' done. Nice!'); }
-    go('today');
+    goWork();
   },
   'set-kind'(el) { S.setKind = el.dataset.k; document.querySelectorAll('[data-a=set-kind]').forEach((b) => b.classList.toggle('on', b === el)); const hp = $('#kind-help'); if (hp) hp.textContent = KIND_HELP[el.dataset.k] || ''; },
-  'timed-start'(el) { S.focus = +el.dataset.id; startTimer(+el.dataset.secs, el.dataset.name, { exId: +el.dataset.id, kind: 'timed' }); go('today'); },
-  'timed-done'(el) { const e = docEx(el.dataset.id); if (e) { e.completed = 1; saveDoc(); } stopTimer(); S.focus = null; go('today'); },
-  'sess-pause'() { const st = sessState(); if (st.pausedAt) { st.pausedMs = (st.pausedMs || 0) + Date.now() - st.pausedAt; delete st.pausedAt; } else st.pausedAt = Date.now(); sessSave(st); go('today'); },
+  'timed-start'(el) { S.focus = +el.dataset.id; startTimer(+el.dataset.secs, el.dataset.name, { exId: +el.dataset.id, kind: 'timed' }); goWork(); },
+  'timed-done'(el) { const e = docEx(el.dataset.id); if (e) { e.completed = 1; saveDoc(); } stopTimer(); S.focus = null; goWork(); },
+  'sess-pause'() { const st = sessState(); if (st.pausedAt) { st.pausedMs = (st.pausedMs || 0) + Date.now() - st.pausedAt; delete st.pausedAt; } else st.pausedAt = Date.now(); sessSave(st); goWork(); },
   'test-sound'() { beep(); toast('That\'s your timer sound.'); },
   async 'finish-workout'() {
     const d = S.doc, id = S.session.id; if (!d) return;
     if (!d.exercises.some((e) => e.sets_done > 0 || e.completed)) {
       if (!confirm('Nothing has been done yet, so there\'s nothing to save. End this workout?')) return;
-      await discardDoc(); toast('Workout ended.'); return go('today');
+      await discardDoc(); toast('Workout ended.'); return goWork();
     }
     d.paused_sec = Math.round(sessPausedMs() / 1000); d.ended_at = Math.floor(Date.now() / 1000);
     try { localStorage.removeItem(sessKey(id)); } catch (e) {}
@@ -1255,7 +1262,7 @@ const actions = {
   },
   async 'discard-workout'() {
     if (!confirm('Discard this workout? It will not be saved.')) return;
-    await discardDoc(); toast('Workout discarded.'); go('today');
+    await discardDoc(); toast('Workout discarded.'); goWork();
   },
   'timer-reset'() { stopTimer(); },
   'timer-adj'(el) { adjustTimer(+el.dataset.d); },
@@ -1290,7 +1297,7 @@ const actions = {
       await POST('/api/reset', { what });
       if (what.indexOf('workouts') >= 0) { S.doc = null; persistDoc(); bindDoc(); stopTimer(); }
       if (what.indexOf('plans') >= 0) { const rt = await GET('/api/routine'); S.routine = rt.routine; S.plans = rt.plans; setPlan(rt.plans[0]); }
-      clearCache(); closeSheet(); toast('All clear. Fresh start!'); go('today');
+      clearCache(); closeSheet(); toast('All clear. Fresh start!'); goWork();
     } catch (e) { fail(e); }
   },
   async 'save-name'() {
@@ -1411,7 +1418,7 @@ const actions = {
         fetchLast();
       }
       closeSheet(); toast('Swapped to ' + c.name + '.');
-      if (S.pageFn) S.pageFn(); else go('today');
+      if (S.pageFn) S.pageFn(); else goWork();
     } catch (e) { fail(e); }
   },
   'quick-timer'() { quickTimerSheet(); },
@@ -1483,7 +1490,7 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
-window.GP = { gramsOf, fmtWeight, avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
+window.GP = { goWork, gramsOf, fmtWeight, avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
 (function () {

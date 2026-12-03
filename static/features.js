@@ -335,7 +335,7 @@ actions['lib-now'] = async (el) => {
   d.nextId = d.nextId || (Math.max(0, ...d.exercises.map((x) => x.id)) + 1);
   const id = d.nextId++;
   d.exercises.push({ id, cid: 'e' + id + 'x' + Date.now().toString(36), routine_id: null, name: c.name, kind: c.kind, sets_total: c.kind === 'sets' ? (c.sets_total || 3) : 0, sets_done: 0, completed: 0, category: c.category, note: c.tip || '', reps: c.reps || '', seconds: c.seconds || 75, ss: 0, logs: [], last: null, best: 0 });
-  G.saveDoc(); S.focus = id; closeSheet(); G.closePage(); toast('Added ' + c.name + '.'); go('today'); G.fetchLast();
+  G.saveDoc(); S.focus = id; closeSheet(); G.closePage(); toast('Added ' + c.name + '.'); G.goWork(); G.fetchLast();
 };
 async function addCardTo(slug, plan) {
   const c = (await GET('/api/exercise-guide/' + slug)).card;
