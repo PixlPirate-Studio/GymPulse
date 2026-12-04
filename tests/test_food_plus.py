@@ -123,3 +123,14 @@ def test_cleanup_deletes(app):
         assert any(e["id"] == ev[0]["id"] for e in c.get("/api/feed").get_json()["events"])
         c.delete("/api/feed/%d" % ev[0]["id"], headers=H)
         assert not any(e["id"] == ev[0]["id"] for e in c.get("/api/feed").get_json()["events"])
+
+
+def test_health_post_uses_local_date(app, monkeypatch):
+    import datetime as real_dt
+    from test_app import client, setup_admin, H
+    c = client(app); setup_admin(c)
+    c.put("/api/prefs/planner", json={"tz": "America/Indiana/Indianapolis"}, headers=H)
+    c.post("/api/health", json={"steps": 6575}, headers=H)
+    from zoneinfo import ZoneInfo
+    local = real_dt.datetime.now(ZoneInfo("America/Indiana/Indianapolis")).date().isoformat()
+    assert c.get("/api/health?days=1").get_json()["days"][0]["date"] == local

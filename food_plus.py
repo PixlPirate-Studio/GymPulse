@@ -1,3 +1,4 @@
+import os
 """
 Food and body extras: saved meals, copy a day, grocery list, water,
 body measurements, and daily health numbers (steps etc.) that an iPhone
@@ -279,12 +280,25 @@ def register(app, h):
         return api_measurements()
 
     # =================== health numbers (steps etc.) ===================
+    def local_today(uid):
+        """Today's date where the person lives. The server's clock is UTC, so a Shortcut that runs at
+        9 pm in Indiana would otherwise land on tomorrow."""
+        import datetime as dt
+        try:
+            from zoneinfo import ZoneInfo
+            tz = (one("SELECT tz FROM profiles WHERE user_id=?", (uid,)) or {}).get("tz") or os.environ.get("TZ") or ""
+            if tz:
+                return dt.datetime.now(ZoneInfo(tz)).date().isoformat()
+        except Exception:
+            pass
+        return None
+
     @app.post("/api/health")
     @login_required(scopes=("full", "health"))
     def api_health_post():
         """Send a day's numbers. Only the ones you include are changed."""
         uid, b = g.user["id"], body()
-        d = h.valid_date(b.get("date"))
+        d = h.valid_date(b.get("date"), local_today(uid))
         fields = {
             "steps": num(b.get("steps"), 0, 200000, None),
             "active_calories": num(b.get("active_calories"), 0, 20000, None),
