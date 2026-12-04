@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS machine_photos(
   updated_at INTEGER NOT NULL
 );
 """
-MIGRATIONS = ()
+MIGRATIONS = (("profiles", "step_cal", "INTEGER DEFAULT 1"),)
 
 DEFAULTS = {"simple": True, "welcomed": False, "tips": [], "remind_workout": True, "workout_time": "17:00",
             "remind_food": True, "food_time": "19:30", "sent": {}}

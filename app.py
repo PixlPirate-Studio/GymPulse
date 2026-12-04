@@ -648,6 +648,8 @@ def create_app():
         height = num(b.get("height_in"), 36, 96, cur["height_in"]) if "height_in" in b else cur["height_in"]
         goal = num(b.get("goal_weight_lb"), 70, 500, cur["goal_weight_lb"]) if "goal_weight_lb" in b else cur["goal_weight_lb"]
         act = b.get("activity") if b.get("activity") in ACTIVITY else cur["activity"]
+        if "step_cal" in b:
+            db().execute("UPDATE profiles SET step_cal=? WHERE user_id=?", (1 if b.get("step_cal") else 0, uid))
         wpw = int(num(b.get("workouts_per_week"), 1, 7, cur["workouts_per_week"] or 3))
         nudge = int(bool(b["nudge"])) if "nudge" in b else cur["nudge"]
         auto = int(bool(b["auto_rest"])) if "auto_rest" in b else cur["auto_rest"]
@@ -1193,13 +1195,34 @@ def create_app():
         db().commit()
         return jsonify({"food": one("SELECT * FROM foods WHERE id=?", (cur.lastrowid,))})
 
+    STEP_BASE = {"sedentary": 3000, "light": 5000, "moderate": 7500, "very": 10000}
+
+    def steps_bonus(uid, d):
+        """Extra food calories earned by walking more than your activity level already assumes.
+        Walking burns about 0.57 cal per pound of body weight per mile (about 2,000 steps)."""
+        p = one("SELECT activity, COALESCE(step_cal,1) AS on_ FROM profiles WHERE user_id=?", (uid,)) or {}
+        if not p.get("on_"):
+            return 0, 0
+        hd = one("SELECT steps FROM health_daily WHERE user_id=? AND date=?", (uid, d))
+        steps = int(hd["steps"] or 0) if hd else 0
+        extra = steps - STEP_BASE.get(p.get("activity") or "light", 5000)
+        if steps <= 0 or extra <= 0:
+            return steps, 0
+        return steps, int(round(extra * (latest_weight(uid) or 170) * 0.000285))
+
+    def goals_on(uid, d):
+        gl = dict(goals_for(uid))
+        steps, bonus = steps_bonus(uid, d)
+        gl.update(base_calories=gl["calories"], steps=steps, steps_bonus=bonus, calories=gl["calories"] + bonus)
+        return gl
+
     @app.get("/api/diary")
     @login_required()
     def api_diary_get():
         d = valid_date(request.args.get("date"))
         entries = rows("SELECT * FROM diary WHERE user_id=? AND date=? ORDER BY id", (g.user["id"], d))
         tot = {k: round(sum((e[k] or 0) for e in entries), 1) for k in NUTS}
-        return jsonify({"date": d, "entries": entries, "totals": tot, "goals": goals_for(g.user["id"])})
+        return jsonify({"date": d, "entries": entries, "totals": tot, "goals": goals_on(g.user["id"], d)})
 
     def add_diary(uid, d, meal, name, serving, servings, cal, pro, carb, fat, food_id=None, fiber=0, sugar=0, sodium=0):
         db().execute(
@@ -1828,7 +1851,7 @@ def create_app():
         after_finish=after_finish, finish_session=finish_session, session_payload=session_payload,
         clean_plan=clean_plan, plan_names=plan_names, clean_exercise=clean_exercise,
         feed_extras=feed_extras, periodic=periodic, streak_for=streak_for, week_for=week_for,
-        worked_dates=worked_dates, wipe_plans=wipe_plans, body_stats=body_stats, goals_for=goals_for, add_diary=add_diary)
+        worked_dates=worked_dates, wipe_plans=wipe_plans, body_stats=body_stats, goals_for=goals_for, goals_on=goals_on, add_diary=add_diary)
     app.h = h
     for mod in MODULES:
         mod.register(app, h)

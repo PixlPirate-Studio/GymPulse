@@ -324,7 +324,7 @@ def register(app, h):
         hd = one("SELECT steps, distance_mi FROM health_daily WHERE user_id=? AND date=?", (uid, d))
         ph = one("SELECT COUNT(*) AS n FROM photos WHERE user_id=? AND date=?", (uid, d))
         return jsonify({"date": d, "sessions": sessions, "meals": meals, "totals": tot,
-                        "calorie_goal": h.goals_for(uid)["calories"], "water_oz": w["oz"] if w else 0,
+                        "calorie_goal": h.goals_on(uid, d)["calories"] if getattr(h, "goals_on", None) else h.goals_for(uid)["calories"], "water_oz": w["oz"] if w else 0,
                         "water_goal_oz": p.get("water_goal_oz") or 64, "weight_lb": wt["weight_lb"] if wt else None,
                         "steps": hd["steps"] if hd else None, "photos": ph["n"] if ph else 0})
 

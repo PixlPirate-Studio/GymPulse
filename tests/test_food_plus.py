@@ -134,3 +134,19 @@ def test_health_post_uses_local_date(app, monkeypatch):
     from zoneinfo import ZoneInfo
     local = real_dt.datetime.now(ZoneInfo("America/Indiana/Indianapolis")).date().isoformat()
     assert c.get("/api/health?days=1").get_json()["days"][0]["date"] == local
+
+
+def test_steps_add_food_calories(app):
+    import datetime as real_dt
+    from test_app import client, setup_admin, H
+    c = client(app); setup_admin(c)
+    d = "2026-03-02"
+    base = c.get("/api/diary?date=" + d).get_json()["goals"]["calories"]
+    c.put("/api/profile", json={"activity": "light"}, headers=H)
+    c.post("/api/weight", json={"weight_lb": 200, "date": d}, headers=H)
+    c.post("/api/health", json={"steps": 9000, "date": d}, headers=H)
+    gl = c.get("/api/diary?date=" + d).get_json()["goals"]
+    assert gl["steps"] == 9000 and gl["steps_bonus"] == round(4000 * 200 * 0.000285)
+    assert gl["calories"] == gl["base_calories"] + gl["steps_bonus"]
+    c.put("/api/profile", json={"step_cal": False}, headers=H)
+    assert c.get("/api/diary?date=" + d).get_json()["goals"]["steps_bonus"] == 0
