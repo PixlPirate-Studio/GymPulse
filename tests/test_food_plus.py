@@ -150,3 +150,29 @@ def test_steps_add_food_calories(app):
     assert gl["calories"] == gl["base_calories"] + gl["steps_bonus"]
     c.put("/api/profile", json={"step_cal": False}, headers=H)
     assert c.get("/api/diary?date=" + d).get_json()["goals"]["steps_bonus"] == 0
+
+
+def test_burn_sources_never_double_count(app):
+    import datetime as real_dt
+    from test_app import client, setup_admin, H
+    c = client(app); setup_admin(c)
+    d = "2026-03-02"
+    c.put("/api/profile", json={"activity": "light", "age": 40, "sex": "male", "height_in": 70}, headers=H)
+    c.post("/api/weight", json={"weight_lb": 200, "date": d}, headers=H)
+    t = int(real_dt.datetime(2026, 3, 2, 18).timestamp())
+    def quick(cid, name, note, secs):
+        c.post("/api/sync/workout", json={"cid": cid, "plan": "Quick workout", "date": d, "started_at": t, "ended_at": t + secs,
+               "exercises": [{"cid": cid + "e", "name": name, "kind": "timed", "completed": True, "note": note, "seconds": secs}]}, headers=H)
+    quick("a", "Treadmill Walk", "1 mi · 3 mph · 20 min · about 95 cal", 1200)
+    quick("b", "Bike Ride", "30 min · about 300 cal", 1800)
+    # workouts only
+    b = c.get("/api/diary?date=" + d).get_json()["goals"]["burn"]
+    assert b["source"] == "workouts" and b["bonus"] == 395
+    # steps: the walk is already in the steps, the bike isn't
+    c.post("/api/health", json={"steps": 9000, "date": d}, headers=H)
+    b = c.get("/api/diary?date=" + d).get_json()["goals"]["burn"]
+    assert b["source"] == "steps" and b["bonus"] == round(4000 * 200 * 0.000285 + 300)
+    # watch active calories include everything, so nothing else is added on top
+    c.post("/api/health", json={"active_calories": 900, "date": d}, headers=H)
+    b = c.get("/api/diary?date=" + d).get_json()["goals"]["burn"]
+    assert b["source"] == "active" and b["bonus"] == 900 - b["assumed"] and 0 < b["assumed"] < 900

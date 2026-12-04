@@ -305,7 +305,7 @@ def register(app, h):
                 if not (e["completed"] or e["sets_done"]):
                     continue
                 sets = rows("SELECT set_no, weight_lb, reps, is_pr, COALESCE(kind,'') AS kind, COALESCE(rpe,0) AS rpe FROM set_logs WHERE session_exercise_id=? ORDER BY set_no", (e["id"],))
-                exs.append({"name": e["name"], "kind": e["kind"], "sets_done": e["sets_done"], "sets_total": e["sets_total"],
+                exs.append({"id": e["id"], "name": e["name"], "kind": e["kind"], "sets_done": e["sets_done"], "sets_total": e["sets_total"],
                             "seconds": e["seconds"], "sets": sets,
                             "note": e["note"] if s["plan"] == "Quick workout" else ""})
             if exs:

@@ -1030,3 +1030,6 @@ body.simple .adv{display:none!important}
 .famdots i{width:14px;height:14px;border-radius:50%;background:var(--line)}
 .famdots i.on{background:var(--Y)}
 .famrow small{width:30px;text-align:right;color:var(--muted);font-weight:700}
+.syncline{font-size:12px;color:var(--muted);margin:-6px 4px 14px}.syncline a{color:var(--text);font-weight:700}
+.setchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.setchip{border:1px solid var(--line);background:var(--raise);color:var(--text);border-radius:10px;padding:5px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}

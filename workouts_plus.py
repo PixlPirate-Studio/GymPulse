@@ -159,6 +159,21 @@ def register(app, h):
         mark_prs(sid)
         return jsonify(h.session_payload(s))
 
+    @app.delete("/api/session/<int:sid>/exercise/<int:seid>/set/<int:n>")
+    @login_required()
+    def api_set_delete(sid, seid, n):
+        """Remove one logged set (for fixing a finished workout)."""
+        s = one("SELECT * FROM sessions WHERE id=? AND user_id=?", (sid, g.user["id"]))
+        ex = one("SELECT * FROM session_exercises WHERE id=? AND session_id=?", (seid, sid))
+        if not s or not ex:
+            return err("Not found.", 404)
+        db().execute("DELETE FROM set_logs WHERE session_exercise_id=? AND set_no=?", (seid, n))
+        left = one("SELECT COUNT(*) AS n FROM set_logs WHERE session_exercise_id=?", (seid,))["n"]
+        db().execute("UPDATE session_exercises SET sets_done=MIN(sets_done, ?) WHERE id=?", (max(left, 0), seid)) if left < ex["sets_done"] else None
+        db().commit()
+        mark_prs(sid)
+        return jsonify(h.session_payload(s))
+
     # ---- last time + records ----
     @app.get("/api/exercise-history")
     @login_required()

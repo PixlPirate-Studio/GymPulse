@@ -771,7 +771,7 @@ async function viewBody() {
   h += '<div class="two"><div class="field"><label>Age</label><input id="b-age" class="inputmono" type="number" inputmode="numeric" value="' + esc(p.age || '') + '"></div><div class="field"><label>Sex (for formulas)</label><select id="b-sex" style="font-weight:700"><option value="">Choose</option><option value="female"' + (p.sex === 'female' ? ' selected' : '') + '>Female</option><option value="male"' + (p.sex === 'male' ? ' selected' : '') + '>Male</option></select></div></div>';
   h += '<div class="two"><div class="field"><label>Height</label><div class="row gap6"><input id="b-ft" class="inputmono" type="number" inputmode="numeric" placeholder="ft" value="' + esc(ft) + '"><input id="b-in" class="inputmono" type="number" inputmode="numeric" placeholder="in" value="' + esc(inch) + '"></div></div><div class="field"><label>Weight today</label><input id="b-wt" class="inputmono" type="number" inputmode="decimal" step="0.1" placeholder="lb" value="' + esc(last) + '"></div></div>';
   h += '<div class="two"><div class="field"><label>Goal weight</label><input id="b-goal" class="inputmono" type="number" inputmode="decimal" placeholder="lb" value="' + esc(p.goal_weight_lb || '') + '"></div><div class="field"><label>Activity level</label><select id="b-act" style="font-weight:700">' + ACT.map((a) => '<option value="' + a[0] + '"' + (p.activity === a[0] ? ' selected' : '') + '>' + a[1] + '</option>').join('') + '</select></div></div>' +
-    '<label class="check" style="margin:4px 0 14px"><input type="checkbox" id="b-stepcal"' + (p.step_cal === 0 ? '' : ' checked') + '> <span><b>Add calories from my steps</b><br><span class="small muted">Walking more than usual for your activity level gives you extra food calories that day</span></span></label>';
+    '<label class="check" style="margin:4px 0 14px"><input type="checkbox" id="b-stepcal"' + (p.step_cal === 0 ? '' : ' checked') + '> <span><b>Add calories I burn moving</b><br><span class="small muted">From your Apple Watch, steps or logged workouts, only what\'s beyond your activity level, and never counted twice</span></span></label>';
   h += '<div class="field"><label>Workouts per week I\'m aiming for</label><select id="b-wpw" style="font-weight:700">' + [1, 2, 3, 4, 5, 6, 7].map((n) => '<option' + (p.workouts_per_week === n ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div>';
   h += '<button class="btn block" data-a="body-save" style="min-height:56px;font-size:16px">Log today\'s weight</button><div class="spacer"></div>';
   h += '<div class="card"><div class="row between"><h3 style="margin:0;font-size:16px">Your BMI</h3><span class="mono amber" style="font-size:22px;font-weight:800">' + (st.bmi ? st.bmi.toFixed(1) : '--') + '</span></div>' + (st.bmi ? bmiGauge(st.bmi) : '<p class="muted small" style="margin-top:10px">Add your height and weight to see your BMI.</p>') + '<p class="small muted" style="margin-top:12px;font-size:12px">BMI compares your weight to your height. It\'s a rough guide, not a diagnosis.</p></div>';
@@ -790,6 +790,20 @@ const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
 const nfmt = (v) => r0(v || 0).toLocaleString();
 // One tile per nutrient with a small progress bar. cls = c1/c2/c3 color.
 const nutTile = (label, have, goal, unit, cls) => '<div class="' + cls + ' nt"><b>' + label + '</b><span class="n">' + nfmt(have) + '<small>/' + nfmt(goal) + unit + '</small></span><i class="tb"><i style="width:' + Math.min(100, goal ? (have || 0) / goal * 100 : 0).toFixed(1) + '%"></i></i></div>';
+// How the exercise calories were worked out, in plain words.
+function burnNote(g) {
+  const b = g.burn; if (!b || !b.on) return '';
+  if (b.source === 'active') return 'Your Apple Watch counted ' + nfmt(b.active) + ' active calories. Your activity level already expects ' + nfmt(b.assumed) + ', so ' + (b.bonus ? nfmt(b.bonus) + ' extra were added. ' : 'nothing extra yet. ');
+  if (b.source === 'steps') return nfmt(b.steps) + ' steps (your activity level expects ' + nfmt(b.assumed) + ')' + (b.bonus ? ' earned ' + nfmt(b.bonus) + ' extra calories' : '') + (b.workouts ? ', counting workouts steps can\'t see' : '') + '. ';
+  if (b.source === 'workouts') return 'Your logged workouts burned about ' + nfmt(b.bonus) + ' calories, added to today. ';
+  return '';
+}
+function syncLine(g) {
+  const b = g.burn; if (!b || !b.uses_health || S.foodDate !== todayStr()) return '';
+  const age = b.synced_at ? Math.round((Date.now() / 1000 - b.synced_at) / 60) : null;
+  return '<div class="syncline">' + (age === null ? 'No steps or activity from today yet.' : 'Apple Health updated ' + (age < 2 ? 'just now' : age < 60 ? age + ' min ago' : Math.round(age / 60) + ' hr ago') + '.') +
+    ' <a href="shortcuts://run-shortcut?name=GymPulse">Update now</a></div>';
+}
 function goalNote(g) {
   if (!g.personalized || !g.stay_cal) return 'Add your height, weight and goal on Body &amp; goals and we\'ll work out a daily goal just for you.';
   const diff = g.stay_cal - g.calories;
@@ -813,8 +827,8 @@ async function viewFood() {
   let h = pageHead((S.foodDate === todayStr() ? 'Today · ' : '') + esc(fdate), 'Food', themeBtn() + '<div class="daynav"><button class="sq" data-a="food-day" data-d="-1" aria-label="Previous day">' + I('back') + '</button><button class="sq" data-a="food-day" data-d="1" aria-label="Next day">' + I('next') + '</button></div>');
   h += ext('tip', 'food');
   h += '<button class="kcal" data-a="nutrition" aria-label="See all nutrition for this day"><div class="row between"><div class="l">Calories ' + (left < 0 ? 'over' : 'left') + (S.foodDate === todayStr() ? ' today' : '') + '</div><span class="more">Details ' + I('next') + '</span></div><div class="big">' + nfmt(Math.abs(left)) + '</div><div class="bar"><i style="width:' + (pct * 100).toFixed(1) + '%"></i></div>' +
-    '<div class="eq"><div><b>' + nfmt(g.base_calories || g.calories) + '</b><span>Goal</span></div>' + (g.steps_bonus ? '<em>+</em><div><b>' + nfmt(g.steps_bonus) + '</b><span>Steps</span></div>' : '') + '<em>−</em><div><b>' + nfmt(t.calories) + '</b><span>Food</span></div><em>=</em><div><b>' + (left < 0 ? '−' : '') + nfmt(Math.abs(left)) + '</b><span>' + (left < 0 ? 'Over' : 'Left') + '</span></div></div>' +
-    '<div class="nt">' + (g.steps_bonus ? 'Your ' + (g.steps || 0).toLocaleString() + ' steps earned ' + nfmt(g.steps_bonus) + ' extra calories today. ' : '') + goalNote(g) + '</div></button>';
+    '<div class="eq"><div><b>' + nfmt(g.base_calories || g.calories) + '</b><span>Goal</span></div>' + (g.steps_bonus ? '<em>+</em><div><b>' + nfmt(g.steps_bonus) + '</b><span>Exercise</span></div>' : '') + '<em>−</em><div><b>' + nfmt(t.calories) + '</b><span>Food</span></div><em>=</em><div><b>' + (left < 0 ? '−' : '') + nfmt(Math.abs(left)) + '</b><span>' + (left < 0 ? 'Over' : 'Left') + '</span></div></div>' +
+    '<div class="nt">' + burnNote(g) + goalNote(g) + '</div></button>' + syncLine(g);
   h += '<div class="qt stat mac">' + nutTile('Protein', t.protein, g.protein, 'g', 'c2') + nutTile('Carbs', t.carbs, g.carbs, 'g', 'c1') + nutTile('Fat', t.fat, g.fat, 'g', 'c3') + '</div>';
   h += '<div class="qt stat mac sm3">' + nutTile('Fiber', t.fiber, g.fiber, 'g', 'c3') + nutTile('Sugar', t.sugar, g.sugar, 'g', 'c3') + nutTile('Sodium', t.sodium, g.sodium, 'mg', 'c3') + '</div>';
   const wp = Math.min(100, w.oz / w.goal_oz * 100);
@@ -1193,6 +1207,21 @@ const actions = {
     const a = { photos: 'photos', body: 'measure', records: 'exercises' }[sct];
     if (actions[a]) actions[a]();
   },
+  'pset-edit'(el) {
+    const d = el.dataset;
+    sheet('<div class="eyebrow" style="font-size:11px">' + esc(d.name) + '</div><h2 class="title" style="font-size:24px;margin:4px 0 14px">Fix set ' + d.n + '</h2>' +
+      '<div class="two"><div class="field"><label>Weight (lb)</label><input id="pe-w" class="inputmono" type="number" inputmode="decimal" value="' + esc(d.w) + '"></div><div class="field"><label>Reps</label><input id="pe-r" class="inputmono" type="number" inputmode="numeric" value="' + esc(d.r) + '"></div></div>' +
+      '<button class="btn block" data-a="pset-save" data-sid="' + d.sid + '" data-seid="' + d.seid + '" data-n="' + d.n + '" data-d="' + d.d + '">Save</button>' +
+      '<button class="btn danger block" style="margin-top:10px" data-a="pset-del" data-sid="' + d.sid + '" data-seid="' + d.seid + '" data-n="' + d.n + '" data-d="' + d.d + '">Delete this set</button>');
+  },
+  async 'pset-save'(el) {
+    const d = el.dataset;
+    try { await PUT('/api/session/' + d.sid + '/exercise/' + d.seid + '/set/' + d.n, { weight_lb: parseFloat(val('pe-w')) || 0, reps: parseInt(val('pe-r'), 10) || 0 }); toast('Fixed.'); actions['day-pop']({ dataset: { d: d.d } }); } catch (e) { fail(e); }
+  },
+  async 'pset-del'(el) {
+    const d = el.dataset; if (!confirm('Delete this set?')) return;
+    try { await DEL('/api/session/' + d.sid + '/exercise/' + d.seid + '/set/' + d.n); toast('Set deleted.'); actions['day-pop']({ dataset: { d: d.d } }); } catch (e) { fail(e); }
+  },
   async 'day-pop'(el) {
     const ds = el.dataset.d; let d;
     try { d = await GET('/api/day?date=' + ds); } catch (e) { return fail(e); }
@@ -1200,7 +1229,8 @@ const actions = {
     let h = '<h2 class="title" style="font-size:22px">' + esc(nice) + '</h2><div style="height:10px"></div>';
     if (d.sessions.length) h += d.sessions.map((x) => '<div class="card tight"><div class="row between"><b>' + esc(x.plan || 'Workout') + '</b><span class="small muted">' + x.minutes + ' min</span></div>' +
       x.exercises.map((e) => '<div class="small" style="margin-top:8px;line-height:1.45"><b class="soft">' + esc(e.name) + '</b><br><span class="muted">' +
-        (e.kind === 'sets' ? (e.sets.length ? e.sets.map((y) => (y.weight_lb ? lbs(y.weight_lb) + ' lb × ' : '') + y.reps + (y.is_pr ? ' ★' : '')).join(' · ') : e.sets_done + ' of ' + e.sets_total + ' sets') : (e.note ? esc(e.note) : Math.round(e.seconds / 60) + ' min')) + '</span></div>').join('') + '</div>').join('');
+        (e.kind === 'sets' ? (e.sets.length ? '<span class="setchips">' + e.sets.map((y) => '<button class="setchip" data-a="pset-edit" data-sid="' + x.id + '" data-seid="' + e.id + '" data-n="' + y.set_no + '" data-w="' + (y.weight_lb || '') + '" data-r="' + (y.reps || '') + '" data-d="' + ds + '" data-name="' + esc(e.name) + '">' + (y.weight_lb ? lbs(y.weight_lb) + ' × ' : '') + y.reps + (y.is_pr ? ' ★' : '') + '</button>').join('') + '</span>' : e.sets_done + ' of ' + e.sets_total + ' sets') : (e.note ? esc(e.note) : Math.round(e.seconds / 60) + ' min')) + '</span></div>').join('') + '</div>').join('') +
+      (d.sessions.some((x) => x.exercises.some((e) => e.sets.length)) ? '<p class="small muted" style="margin:-4px 2px 10px">Logged a wrong number? Tap a set to fix it.</p>' : '');
     else h += '<div class="card tight muted">No workout this day.</div>';
     const meals = Object.keys(d.meals || {});
     h += '<div class="card tight"><div class="row between"><b>Food</b><span class="small muted">' + r0(d.totals.calories) + ' of ' + r0(d.calorie_goal) + ' cal</span></div>' +

@@ -114,3 +114,17 @@ def test_quick_workout_counts(app):
     d = c.get("/api/day?date=" + today).get_json()
     assert d["sessions"][0]["plan"] == "Quick workout" and d["sessions"][0]["exercises"][0]["name"] == "Treadmill Walk"
     assert c.get("/api/progress?today=" + today).get_json()["streak"] >= 1
+
+
+def test_fix_finished_workout_sets(app):
+    c = client(app); setup_admin(c)
+    sync(c, "a", "2026-03-02", [{"weight_lb": 100, "reps": 8}, {"weight_lb": 1000, "reps": 8}])
+    s = c.get("/api/day?date=2026-03-02").get_json()["sessions"][0]
+    e = s["exercises"][0]
+    assert e["sets"][1]["is_pr"] == 1
+    c.put("/api/session/%d/exercise/%d/set/2" % (s["id"], e["id"]), json={"weight_lb": 100, "reps": 9}, headers=H)
+    e = c.get("/api/day?date=2026-03-02").get_json()["sessions"][0]["exercises"][0]
+    assert e["sets"][1]["weight_lb"] == 100 and e["sets"][1]["reps"] == 9
+    c.delete("/api/session/%d/exercise/%d/set/2" % (s["id"], e["id"]), headers=H)
+    e = c.get("/api/day?date=2026-03-02").get_json()["sessions"][0]["exercises"][0]
+    assert len(e["sets"]) == 1 and e["sets_done"] == 1

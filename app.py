@@ -408,12 +408,25 @@ def create_app():
     def text(v, maxlen):
         return (v or "").strip()[:maxlen] if isinstance(v, str) else ""
 
+    def user_today():
+        """Today where the signed-in person lives (the server clock is UTC)."""
+        try:
+            u = getattr(g, "user", None)
+            if u:
+                r = one("SELECT tz FROM profiles WHERE user_id=?", (u["id"],))
+                if r and r["tz"]:
+                    from zoneinfo import ZoneInfo
+                    return dt.datetime.now(ZoneInfo(r["tz"])).date().isoformat()
+        except Exception:
+            pass
+        return dt.date.today().isoformat()
+
     def valid_date(s, default=None):
         try:
             dt.datetime.strptime(s, "%Y-%m-%d")
             return s
         except (TypeError, ValueError):
-            return default or dt.date.today().isoformat()
+            return default or user_today()
 
     USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,24}$")
 
@@ -1196,24 +1209,67 @@ def create_app():
         return jsonify({"food": one("SELECT * FROM foods WHERE id=?", (cur.lastrowid,))})
 
     STEP_BASE = {"sedentary": 3000, "light": 5000, "moderate": 7500, "very": 10000}
+    STEP_ACTS = re.compile(r"walk|run|jog|hike|treadmill|stair|elliptical", re.I)
 
-    def steps_bonus(uid, d):
-        """Extra food calories earned by walking more than your activity level already assumes.
-        Walking burns about 0.57 cal per pound of body weight per mile (about 2,000 steps)."""
-        p = one("SELECT activity, COALESCE(step_cal,1) AS on_ FROM profiles WHERE user_id=?", (uid,)) or {}
-        if not p.get("on_"):
-            return 0, 0
-        hd = one("SELECT steps FROM health_daily WHERE user_id=? AND date=?", (uid, d))
-        steps = int(hd["steps"] or 0) if hd else 0
-        extra = steps - STEP_BASE.get(p.get("activity") or "light", 5000)
-        if steps <= 0 or extra <= 0:
-            return steps, 0
-        return steps, int(round(extra * (latest_weight(uid) or 170) * 0.000285))
+    def burn_for(uid, d):
+        """Extra food calories earned on a day, counted once, from the best source available:
+        1. Apple Watch / iPhone active calories (already includes workouts and walking),
+        2. otherwise steps, plus logged workouts that steps can't see (weights, bike, swim...),
+        3. otherwise logged workouts alone.
+        Only movement beyond what the person's activity level already assumes counts."""
+        p = one("SELECT * FROM profiles WHERE user_id=?", (uid,)) or {}
+        out = {"source": None, "bonus": 0, "active": 0, "steps": 0, "workouts": 0, "assumed": 0, "on": p.get("step_cal") != 0}
+        w = latest_weight(uid) or 170
+        kg = w * 0.45359237
+        act = p.get("activity") or "light"
+        if p.get("height_in") and p.get("age") and p.get("sex") in ("male", "female"):
+            bmr = 10 * kg + 6.25 * p["height_in"] * 2.54 - 5 * p["age"] + (5 if p["sex"] == "male" else -161)
+        else:
+            bmr = 22 * kg      # rough resting burn when height/age/sex aren't set
+        hd = one("SELECT steps, active_calories, updated_at FROM health_daily WHERE user_id=? AND date=?", (uid, d)) or {}
+        last = one("SELECT MAX(updated_at) AS t FROM health_daily WHERE user_id=?", (uid,))
+        out["synced_at"] = hd.get("updated_at") or None
+        out["uses_health"] = bool(last and last["t"])
+        out["steps"] = int(hd.get("steps") or 0)
+        out["active"] = int(round(hd.get("active_calories") or 0))
+        # logged workouts, estimated
+        step_like, other = 0.0, 0.0
+        for se in rows("SELECT s.plan, s.duration_sec, e.name, e.kind, e.seconds, e.note, e.completed, e.sets_done FROM sessions s "
+                       "JOIN session_exercises e ON e.session_id=s.id WHERE s.user_id=? AND s.date=? AND s.ended_at IS NOT NULL", (uid, d)):
+            if not (se["completed"] or se["sets_done"]):
+                continue
+            m = re.search(r"about (\d+) cal", se["note"] or "")
+            if se["kind"] == "sets":
+                cal = 3.5 * kg * (se["sets_done"] * 2.5) / 60      # about 2.5 working minutes per set
+            elif m:
+                cal = float(m.group(1))
+            else:
+                cal = (6.0 if STEP_ACTS.search(se["name"] or "") else 5.0) * kg * (se["seconds"] or 0) / 3600
+            if STEP_ACTS.search(se["name"] or ""):
+                step_like += cal
+            else:
+                other += cal
+        out["workouts"] = int(round(step_like + other))
+        if out["active"] > 0:
+            out["source"] = "active"
+            out["assumed"] = int(round(max(0.0, ACTIVITY.get(act, 1.375) - 1.05) * bmr))
+            extra = out["active"] - out["assumed"]
+        elif out["steps"] > 0:
+            out["source"] = "steps"
+            out["assumed"] = STEP_BASE.get(act, 5000)
+            extra = max(0, out["steps"] - out["assumed"]) * w * 0.000285 + other     # walking workouts are already in the steps
+        elif out["workouts"]:
+            out["source"] = "workouts"
+            extra = step_like + other
+        else:
+            extra = 0
+        out["bonus"] = int(round(max(0, extra))) if out["on"] else 0
+        return out
 
     def goals_on(uid, d):
         gl = dict(goals_for(uid))
-        steps, bonus = steps_bonus(uid, d)
-        gl.update(base_calories=gl["calories"], steps=steps, steps_bonus=bonus, calories=gl["calories"] + bonus)
+        b = burn_for(uid, d)
+        gl.update(base_calories=gl["calories"], burn=b, steps=b["steps"], steps_bonus=b["bonus"], calories=gl["calories"] + b["bonus"])
         return gl
 
     @app.get("/api/diary")
