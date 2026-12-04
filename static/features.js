@@ -191,7 +191,7 @@ actions['meas-new'] = () => sheet('<h2 class="title" style="font-size:22px">Log 
 actions['meas-save'] = async () => { try { await POST('/api/measurements', { date: todayStr(), waist_in: val('m-waist'), hips_in: val('m-hips'), chest_in: val('m-chest'), arm_in: val('m-arm'), thigh_in: val('m-thigh') }); closeSheet(); go('body'); } catch (e) { fail(e); } };
 
 actions['health-setup'] = async () => {
-  sheet('<h2 class="title" style="font-size:22px">Connect Apple Health</h2><p class="sub" style="margin-bottom:14px">A web app can\'t read Apple Health by itself, so an iPhone Shortcut sends your steps and active calories. Set up once, about 5 minutes.</p>' +
+  sheet('<h2 class="title" style="font-size:22px">Connect Apple Health</h2><p class="sub" style="margin-bottom:14px">A web app can\'t read Apple Health by itself, so an iPhone Shortcut sends your steps. Set up once, about 3 minutes.</p>' +
     '<div class="flabel">Do you wear an Apple Watch?</div><div class="seg" style="margin-bottom:14px"><button data-a="hs-watch" data-v="1" class="on">Yes</button><button data-a="hs-watch" data-v="0">No, just my iPhone</button></div>' +
     '<button class="btn block" data-a="health-key">Make my private key and show the steps</button><div id="hk" style="margin-top:12px"></div>');
   HS.watch = true;
@@ -206,10 +206,10 @@ actions['health-key'] = async () => {
     $('#hk').innerHTML = '<div class="card hi tight"><div class="small muted">Your key (shown once; it can only send health numbers):</div><div class="mono" style="word-break:break-all;margin:6px 0;font-size:13px">' + esc(t.token) + '</div><button class="btn alt sm" data-a="copy" data-t="' + esc(t.token) + '">Copy key</button></div>' +
       '<p class="small" style="line-height:1.5;margin:12px 0 4px"><b>Why one source?</b> ' + (HS.watch ? 'Your watch and phone both count the same steps. The Health app hides the doubles, but a Shortcut adds them together. Your watch sees everything when you wear both, so use only the watch.' : 'Using only your iPhone keeps other step apps from being counted twice.') + '</p>' +
       '<ol class="plain" style="margin-top:8px"><li>Open <b>Shortcuts</b>, tap <b>+</b>, and name the shortcut <b>GymPulse</b> (exactly, so the Update now button can run it).</li>' +
-      find('Steps', 'steps') + find('Active Energy', 'active') +
+      '<li>Add <b>Find Health Samples</b>. Set <b>Type is Steps</b> and <b>Start Date is today</b>. Tap <b>Add Filter</b> and set <b>Source is</b> ' + src + '. Set <b>Group by</b> to <b>Day</b>.</li><li>Add <b>Calculate Statistics</b> and make it <b>Sum</b>.</li>' +
       '<li>Add <b>Get Contents of URL</b>. URL: <span class="mono" style="word-break:break-all">' + esc(origin) + '/api/v1/health</span>. Method <b>POST</b>.</li>' +
       '<li>Under Headers add <b>Authorization</b> = <span class="mono">Bearer</span>, a space, then your key. Add <b>Content-Type</b> = <span class="mono">application/json</span>.</li>' +
-      '<li>Request Body: <b>JSON</b>. Add number field <b>steps</b> = the <b>steps</b> variable, and number field <b>active_calories</b> = the <b>active</b> variable.</li>' +
+      '<li>Request Body: <b>JSON</b>. Add a number field named <b>steps</b> and tap its value to pick <b>Sum</b>.</li>' +
       '<li>In the <b>Automation</b> tab, add a few <b>Time of Day</b> automations that run GymPulse (like 10 am, 1 pm, 4 pm, 7 pm and 10 pm), set to <b>Run Immediately</b>. Your food budget then keeps up through the day.</li></ol>' +
       '<p class="small muted" style="margin-top:10px">Run it once by tapping it. On the Food page you can tap <b>Update now</b> any time.</p>';
   } catch (e) { fail(e); }
