@@ -80,6 +80,58 @@ def make(level, minutes):
     return out, used, nsets
 
 
+# Ready-made workouts built from Planet Fitness equipment. (slug, kind, sets, reps, seconds, note); None = guide defaults.
+T = lambda slug, sets=None, reps=None, secs=None, note="", kind=None: (slug, kind, sets, reps, secs, note)
+TEMPLATES = [
+    {"key": "circuit", "name": "30-Minute Circuit", "desc": "Like the Planet Fitness 30-Minute Express Circuit: one set on a machine, then a minute and a half of stepping, all the way around. Great when you're short on time.",
+     "items": [T("treadmill", None, None, 300, "Easy pace to warm up."), T("leg-press", 1, "12", 0, "Then go straight to the step."), T("step-up", None, None, 90, "Step up and down at a steady pace.", "timed"),
+               T("chest-press", 1, "12", 0), T("step-up", None, None, 90, "", "timed"),
+               T("lat-pulldown", 1, "12", 0), T("step-up", None, None, 90, "", "timed"),
+               T("leg-curl", 1, "12", 0), T("step-up", None, None, 90, "", "timed"),
+               T("shoulder-press", 1, "12", 0), T("step-up", None, None, 90, "", "timed"),
+               T("seated-row", 1, "12", 0), T("step-up", None, None, 90, "", "timed"),
+               T("leg-extension", 1, "12", 0), T("step-up", None, None, 90, "", "timed"),
+               T("ab-crunch-machine", 1, "15", 0), T("stretch", None, None, 180)]},
+    {"key": "lower", "name": "Leg Day (Machines)", "desc": "Thighs, glutes and calves, all on machines.",
+     "items": [T("bike", None, None, 300, "Easy pace to warm up."), T("leg-press"), T("leg-curl"), T("leg-extension"), T("hip-abductor"),
+               T("hip-adductor"), T("glute-kickback"), T("calf-machine"), T("stretch", None, None, 180)]},
+    {"key": "upper", "name": "Upper Body (Machines)", "desc": "Chest, back, shoulders and arms on the machines.",
+     "items": [T("rowing", None, None, 300, "Easy pace to warm up."), T("chest-press"), T("lat-pulldown"), T("seated-row"), T("shoulder-press"),
+               T("pec-fly"), T("rear-delt-fly"), T("bicep-curl-machine"), T("triceps-extension-machine"), T("stretch", None, None, 180)]},
+    {"key": "push", "name": "Push Day", "desc": "Chest, shoulders and the back of your arms.",
+     "items": [T("elliptical", None, None, 300, "Easy pace to warm up."), T("chest-press"), T("incline-db-press"), T("shoulder-press"), T("cable-crossover"),
+               T("lateral-raise-machine"), T("triceps-pushdown"), T("assisted-dip"), T("stretch", None, None, 180)]},
+    {"key": "pull", "name": "Pull Day", "desc": "Back, rear shoulders and the front of your arms.",
+     "items": [T("rowing", None, None, 300, "Easy pace to warm up."), T("lat-pulldown"), T("assisted-pullup"), T("seated-row"), T("face-pull"),
+               T("rear-delt-fly"), T("cable-curl"), T("db-hammer-curl"), T("stretch", None, None, 180)]},
+    {"key": "legs", "name": "Leg Day (Free Weights)", "desc": "Squats, lunges and hinges for stronger legs.",
+     "items": [T("bike", None, None, 300, "Easy pace to warm up."), T("smith-squat"), T("rdl"), T("lunge"), T("step-up"), T("lying-leg-curl"),
+               T("calf-machine"), T("stretch", None, None, 180)]},
+    {"key": "core", "name": "Core & Cardio", "desc": "Abs and lower back, then steady cardio.",
+     "items": [T("treadmill", None, None, 300, "Easy pace to warm up."), T("ab-crunch-machine"), T("rotary-torso"), T("captains-chair"),
+               T("back-extension"), T("dead-bug"), T("side-plank"), T("plank"), T("arc-trainer", None, None, 900, "Steady pace."), T("stretch", None, None, 180)]},
+    {"key": "cardio", "name": "Cardio Mix", "desc": "Three machines, about 35 minutes, easy on the joints.",
+     "items": [T("treadmill", None, None, 300, "Easy pace to warm up."), T("incline-walk", None, None, 900), T("recumbent-bike", None, None, 600),
+               T("stair-climber", None, None, 300), T("stretch", None, None, 180)]},
+]
+
+
+def template_items(t):
+    out = []
+    for slug, kind, sets, reps, secs, note in t["items"]:
+        r = row_for(slug)
+        k = kind or r[3]
+        out.append({"slug": slug, "name": r[1], "category": r[2], "kind": k,
+                    "sets_total": 0 if k == "timed" else (sets if sets is not None else r[4]),
+                    "reps": "" if k == "timed" else (reps if reps is not None else r[5]),
+                    "seconds": secs if secs is not None else r[6], "note": note, "muscles": r[8]})
+    return out
+
+
+def template_minutes(items):
+    return int(round(sum(i["seconds"] if i["kind"] == "timed" else i["sets_total"] * (40 + i["seconds"]) + 45 for i in items) / 60.0))
+
+
 def groups_of(items):
     seen = {GROUP[i["slug"]] for i in items if i["slug"] in GROUP}
     return [x for x in ORDER if x in seen]
@@ -126,5 +178,35 @@ def register(app, h):
                 (uid, pos, e["name"], e["category"], e["note"], e["kind"], e["sets_total"], e["seconds"], e["reps"], name))
         db().commit()
         return jsonify(dict(pv, plan=name, plans=h.plan_names(uid)))
+
+    @app.get("/api/programs/templates")
+    @login_required()
+    def api_templates():
+        out = []
+        for t in TEMPLATES:
+            items = template_items(t)
+            out.append({"key": t["key"], "name": t["name"], "desc": t["desc"], "minutes": template_minutes(items), "exercises": items})
+        return jsonify({"templates": out})
+
+    @app.post("/api/programs/template")
+    @login_required()
+    def api_template_add():
+        """Save a ready-made workout as one of your own (you can change it afterwards)."""
+        uid = g.user["id"]
+        t = next((x for x in TEMPLATES if x["key"] == body().get("key")), None)
+        if not t:
+            return err("Not found.", 404)
+        names = h.plan_names(uid)
+        name, n = t["name"], 2
+        while name in names:
+            name = "%s (%d)" % (t["name"], n)
+            n += 1
+        db().execute("INSERT INTO plans(user_id,name) VALUES(?,?)", (uid, name))
+        for pos, e in enumerate(template_items(t)):
+            db().execute(
+                "INSERT INTO routine(user_id,position,name,category,note,kind,sets_total,seconds,reps,plan) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (uid, pos, e["name"], e["category"], e["note"], e["kind"], e["sets_total"], e["seconds"], e["reps"], name))
+        db().commit()
+        return jsonify({"plan": name, "plans": h.plan_names(uid)})
 
     h.features.append("programs")

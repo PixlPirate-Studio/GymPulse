@@ -474,8 +474,8 @@ X.todayCard = (c) => {
 
 // ---------- family weekly goal (Friends tab) ----------
 X.familyGoal = () => {
-  setTimeout(async () => {
-    const slot = $('#fam-slot'); if (!slot) return;
+  const famFill = async (tries) => {
+    const slot = $('#fam-slot'); if (!slot) { if (tries < 40) setTimeout(() => famFill(tries + 1), 50); return; }
     let r; try { r = await GET('/api/family-week?today=' + todayStr(), { quiet: true }); } catch (e) { return; }
     if (r.members.length < 2) { slot.innerHTML = '<div class="card"><b>Family goal</b><p class="small muted" style="margin-top:4px;line-height:1.5">Add your family as friends and you\'ll share a weekly goal here, cheering each other on.</p></div>'; return; }
     const pct = r.goal ? Math.round(r.done / r.goal * 100) : 0;
@@ -483,7 +483,8 @@ X.familyGoal = () => {
       '<div class="bar8" style="margin:10px 0 12px"><i style="width:' + Math.min(100, pct) + '%"></i></div>' +
       r.members.map((m) => '<div class="famrow"><span class="grow"><b>' + esc(m.me ? 'You' : m.name) + '</b></span><span class="famdots">' + Array.from({ length: m.goal }, (_, i) => '<i class="' + (i < m.done ? 'on' : '') + '"></i>').join('') + '</span><small>' + m.done + '/' + m.goal + '</small></div>').join('') +
       '<p class="small muted" style="margin-top:8px">' + (r.done >= r.goal ? 'Goal reached. Amazing team! 🎉' : r.days_left + ' day' + (r.days_left === 1 ? '' : 's') + ' left. Every workout counts for everyone.') + '</p></div>';
-  }, 0);
+  };
+  setTimeout(() => famFill(0), 0);
   return '<div id="fam-slot"></div>';
 };
 
@@ -507,4 +508,38 @@ document.addEventListener('change', (ev) => {
   if (t.id === 'ez-food' || t.id === 'ez-ftime') { savePrefs({ remind_food: $('#ez-food').checked, food_time: val('ez-ftime') || '19:30' }); toast('Saved.'); }
 });
 actions['tips-again'] = () => { savePrefs({ reset_tips: true }).then(() => toast('Tips will show again on each tab.')); };
+})();
+
+// ---------------------------------------------------------------- ready-made workouts (Train tab)
+(function () {
+const G = window.GP; if (!G) return;
+const { S, actions, GET, POST, toast, fail, esc, I, sheet, closeSheet, $ } = G;
+const X = window.GPX;
+let TPL = null;
+X.templates = () => {
+  const fill = async (tries) => {
+    const slot = $('#tpl-slot'); if (!slot) { if (tries < 40) setTimeout(() => fill(tries + 1), 50); return; }     // the page may still be building
+    if (!TPL) { try { TPL = (await GET('/api/programs/templates', { quiet: true })).templates; } catch (e) { return; } }
+    slot.innerHTML = '<div class="lbl" style="margin:26px 0 10px">Ready-made workouts</div><div class="tplgrid">' +
+      TPL.map((t) => '<button class="tplcard" data-a="tpl-open" data-k="' + t.key + '"><b>' + esc(t.name) + '</b><span>About ' + t.minutes + ' min · ' + t.exercises.length + ' moves</span></button>').join('') + '</div>';
+  };
+  setTimeout(() => fill(0), 0);
+  return '<div id="tpl-slot"></div>';
+};
+actions['tpl-open'] = (el) => {
+  const t = (TPL || []).find((x) => x.key === el.dataset.k); if (!t) return;
+  const meta = (e) => e.kind === 'timed' ? Math.round(e.seconds / 60 * 10) / 10 + ' min' : e.sets_total + (e.sets_total === 1 ? ' set of ' : ' sets of ') + esc(e.reps);
+  sheet('<h2 class="title" style="font-size:24px">' + esc(t.name) + '</h2><p class="sub" style="margin:6px 0 12px;line-height:1.5">' + esc(t.desc) + '</p>' +
+    '<div class="tpllist">' + t.exercises.map((e, i) => '<div class="tplrow"><span class="num">' + (i + 1) + '</span><span class="grow"><b>' + esc(e.name) + '</b><small>' + meta(e) + (e.muscles ? ' · ' + esc(e.muscles) : '') + '</small></span></div>').join('') + '</div>' +
+    '<button class="btn block" style="margin-top:14px" data-a="tpl-go" data-k="' + t.key + '" data-start="1">' + I('play') + ' Start it now</button>' +
+    '<button class="btn alt block" style="margin-top:10px" data-a="tpl-go" data-k="' + t.key + '">Save to my workouts</button>');
+};
+actions['tpl-go'] = async (el) => {
+  if (el.dataset.start && S.session) return toast('Finish the workout you\'re doing first.');
+  try {
+    const r = await POST('/api/programs/template', { key: el.dataset.k });
+    const rt = await GET('/api/routine'); S.routine = rt.routine; S.plans = rt.plans; G.setPlan(r.plan); closeSheet();
+    if (el.dataset.start) actions['start-workout'](); else { toast('Saved as "' + r.plan + '". You can change it any time.'); G.refreshView(); }
+  } catch (e) { fail(e); }
+};
 })();

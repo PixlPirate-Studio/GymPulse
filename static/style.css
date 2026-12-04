@@ -1033,3 +1033,14 @@ body.simple .adv{display:none!important}
 .syncline{font-size:12px;color:var(--muted);margin:-6px 4px 14px}.syncline a{color:var(--text);font-weight:700}
 .setchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
 .setchip{border:1px solid var(--line);background:var(--raise);color:var(--text);border-radius:10px;padding:5px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+/* ready-made workouts */
+.tplgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
+.tplcard{text-align:left;padding:14px;border-radius:18px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;cursor:pointer;min-height:86px}
+.tplcard b{display:block;font-size:15px;line-height:1.25}
+.tplcard span{display:block;font-size:12px;color:var(--muted);margin-top:6px}
+.tpllist{max-height:44vh;overflow:auto}
+.tplrow{display:flex;gap:12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.tplrow:first-child{border-top:0}
+.tplrow .num{width:24px;height:24px;border-radius:50%;background:var(--raise);display:grid;place-items:center;font-size:12px;font-weight:800;flex:none}
+.tplrow b{display:block;font-size:14px}
+.tplrow small{color:var(--muted);font-size:12px}

@@ -669,6 +669,7 @@ async function viewTrain() {
   h += '<button class="btn block big" data-a="train-go"' + (S.session ? ' disabled' : '') + '>' + IF(PLAY) + 'Start ' + t.minutes + ' min workout</button>';
   h += '<button class="btn alt block" data-a="train-build" style="margin-top:10px;min-height:48px;font-size:15px">Just save it as my workout</button>';
   h += '<div class="lbl" style="margin:26px 0 10px">Quick start</div><button class="qs" data-a="start-empty"' + (S.session ? ' disabled' : '') + '>' + I('plus') + ' Start an empty workout</button>';
+  h += ext('templates');
   h += '<div class="row between" style="margin:22px 0 10px"><div class="lbl" style="margin:0">My routines (' + S.plans.length + ')</div><button class="btn alt sm" data-a="plan-new">' + I('plus') + ' New routine</button></div>';
   try { S.folders = (await GET('/api/plan-folders', { quiet: true })).folders || {}; } catch (e) { S.folders = S.folders || {}; }
   const fnames = []; S.plans.forEach((n) => { const f = S.folders[n]; if (f && fnames.indexOf(f) < 0) fnames.push(f); });

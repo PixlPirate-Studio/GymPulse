@@ -210,6 +210,54 @@
     hl: [['S', 'E', 'W']], thumb: 1, dur: 5, pm: [], sm: []
   };
 
+  // ------------------------------------------------------------------ more Planet Fitness equipment
+  // Each reuses the closest moving figure, with its own muscles.
+  var LIKE = {
+    'recumbent-bike': ['bike', ['heart', 'quads'], ['glutes', 'hamstrings']],
+    'stair-climber': ['treadmill', ['heart', 'glutes', 'quads'], ['calves', 'hamstrings'], { dur: 1.2 }],
+    'arc-trainer': ['elliptical', ['heart', 'glutes', 'quads'], ['hamstrings', 'calves']],
+    'treadmill-jog': ['treadmill', ['heart', 'calves', 'quads'], ['hamstrings', 'glutes'], { dur: 0.9 }],
+    'incline-walk': ['treadmill', ['heart', 'glutes', 'calves'], ['hamstrings', 'quads'], { dur: 1.8 }],
+    'rear-delt-fly': ['pec-fly', ['shoulders', 'back'], [], { rev: 1 }],
+    'assisted-pullup': ['lat-pulldown', ['back'], ['biceps', 'shoulders']],
+    'assisted-dip': ['triceps-pushdown', ['triceps', 'chest'], ['shoulders']],
+    'bicep-curl-machine': ['bicep-curl', ['biceps'], []],
+    'triceps-extension-machine': ['triceps-pushdown', ['triceps'], []],
+    'cable-crossover': ['pec-fly', ['chest'], ['shoulders']],
+    'lateral-raise-machine': ['lateral-raise', ['shoulders'], []],
+    'face-pull': ['seated-row', ['shoulders', 'back'], []],
+    'cable-curl': ['bicep-curl', ['biceps'], []],
+    'db-hammer-curl': ['bicep-curl', ['biceps'], []],
+    'db-overhead-triceps': ['db-shoulder-press', ['triceps'], ['shoulders']],
+    'db-shrug': ['calf-raise', ['back'], ['shoulders'], { tools: [{ t: 'db', p: 'W' }], hl: [['S', 'hd']] }],
+    'smith-bench': ['db-bench', ['chest'], ['shoulders', 'triceps']],
+    'incline-db-press': ['db-bench', ['chest', 'shoulders'], ['triceps']],
+    'lying-leg-curl': ['leg-curl', ['hamstrings'], ['calves']],
+    'hip-abductor': ['leg-extension', ['glutes'], []],
+    'hip-adductor': ['leg-extension', ['quads'], []],
+    'calf-machine': ['calf-raise', ['calves'], []],
+    'glute-kickback': ['glute-bridge', ['glutes'], ['hamstrings']],
+    'hack-squat': ['goblet-squat', ['quads', 'glutes'], ['hamstrings'], { tools: [] }],
+    'smith-squat': ['goblet-squat', ['quads', 'glutes'], ['hamstrings', 'lowerback'], { tools: [] }],
+    'step-up': ['lunge', ['quads', 'glutes'], ['hamstrings', 'calves'], { tools: [] }],
+    'ab-crunch-machine': ['crunch', ['abs'], []],
+    'rotary-torso': ['crunch', ['abs'], []],
+    'back-extension': ['rdl', ['lowerback', 'glutes'], ['hamstrings'], { tools: [] }],
+    'captains-chair': ['crunch', ['abs'], []],
+    'ball-crunch': ['crunch', ['abs'], []],
+    'dead-bug': ['crunch', ['abs'], []],
+    'side-plank': ['plank', ['abs'], ['shoulders', 'glutes']],
+    'band-pull-apart': ['lateral-raise', ['back', 'shoulders'], [], { tools: [] }],
+    'foam-roll': ['stretch', [], []],
+    'hydromassage': ['stretch', [], []]
+  };
+  Object.keys(LIKE).forEach(function (k) {
+    var x = LIKE[k], base = C[x[0]]; if (!base) return;
+    var o = assign({}, base, { pm: x[1], sm: x[2] }, x[3] || {});
+    if (o.rev) { o.poses = base.poses.slice().reverse(); delete o.rev; }
+    C[k] = o;
+  });
+
   // ------------------------------------------------------------------ labels, groups
   var LABEL = { chest: 'Chest', shoulders: 'Shoulders', biceps: 'Biceps', triceps: 'Triceps', abs: 'Abs', quads: 'Quads', calves: 'Calves', back: 'Back', lowerback: 'Lower back', glutes: 'Glutes', hamstrings: 'Hamstrings', heart: 'Heart' };
   var GROUP = { chest: 'Chest', shoulders: 'Shoulders', biceps: 'Arms', triceps: 'Arms', abs: 'Core', quads: 'Legs', calves: 'Legs', back: 'Back', lowerback: 'Back', glutes: 'Legs', hamstrings: 'Legs', heart: 'Cardio' };

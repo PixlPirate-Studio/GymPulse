@@ -126,3 +126,16 @@ def test_delete_last_workout_and_wipe_all(app):
     assert c.post("/api/reset", json={"what": ["plans"]}, headers=H).status_code == 200
     d = c.get("/api/routine").get_json()
     assert d["plans"] == ["My workout"] and d["routine"] == []
+
+
+def test_templates_and_library(app):
+    import guide
+    c = client(app); setup_admin(c)
+    ts = c.get("/api/programs/templates").get_json()["templates"]
+    assert any(t["key"] == "circuit" for t in ts) and all(t["exercises"] for t in ts)
+    r = c.post("/api/programs/template", json={"key": "circuit"}, headers=H).get_json()
+    rt = c.get("/api/routine?plan=" + r["plan"]).get_json()
+    assert r["plan"] == "30-Minute Circuit" and len([x for x in rt["routine"] if x["plan"] == r["plan"]]) == 17
+    assert c.post("/api/programs/template", json={"key": "circuit"}, headers=H).get_json()["plan"] == "30-Minute Circuit (2)"
+    assert len(c.get("/api/exercise-guide").get_json()["cards"]) == len(guide.G) >= 60
+    assert c.get("/api/exercise-guide?name=Gravitron").get_json()["card"]["slug"] == "assisted-pullup"
