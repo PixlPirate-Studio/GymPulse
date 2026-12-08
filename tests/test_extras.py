@@ -128,3 +128,16 @@ def test_fix_finished_workout_sets(app):
     c.delete("/api/session/%d/exercise/%d/set/2" % (s["id"], e["id"]), headers=H)
     e = c.get("/api/day?date=2026-03-02").get_json()["sessions"][0]["exercises"][0]
     assert len(e["sets"]) == 1 and e["sets_done"] == 1
+
+
+def test_add_numbers_to_unlogged_and_extra_sets(app):
+    c = client(app); setup_admin(c)
+    t = int(dt.datetime(2026, 3, 2, 8).timestamp())
+    c.post("/api/sync/workout", json={"cid": "m", "plan": "Legs", "date": "2026-03-02", "started_at": t, "ended_at": t + 1800,
+                                      "exercises": [{"cid": "me", "name": "Seated Leg Press", "kind": "sets", "sets_total": 2, "sets_done": 2, "sets": []}]}, headers=H)
+    s = c.get("/api/day?date=2026-03-02").get_json()["sessions"][0]
+    e = s["exercises"][0]
+    for n in (1, 2, 3):
+        c.put("/api/session/%d/exercise/%d/set/%d" % (s["id"], e["id"], n), json={"weight_lb": 140, "reps": 12}, headers=H)
+    e = c.get("/api/day?date=2026-03-02").get_json()["sessions"][0]["exercises"][0]
+    assert [x["weight_lb"] for x in e["sets"]] == [140, 140, 140] and e["sets_done"] == 3

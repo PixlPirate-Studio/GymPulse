@@ -155,6 +155,8 @@ def register(app, h):
         db().execute("INSERT INTO set_logs(session_exercise_id,set_no,weight_lb,reps,kind,rpe) VALUES(?,?,?,?,?,?) "
                      "ON CONFLICT(session_exercise_id,set_no) DO UPDATE SET weight_lb=excluded.weight_lb, reps=excluded.reps, kind=excluded.kind, rpe=excluded.rpe",
                      (seid, n, w, r, k, rpe))
+        if n > (ex["sets_done"] or 0):     # adding a set to a finished workout counts it as done
+            db().execute("UPDATE session_exercises SET sets_done=?, sets_total=MAX(sets_total, ?), completed=1 WHERE id=?", (n, n, seid))
         db().commit()
         mark_prs(sid)
         return jsonify(h.session_payload(s))

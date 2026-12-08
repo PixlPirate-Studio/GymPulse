@@ -467,8 +467,9 @@ X.todayCard = (c) => {
   if (!worked && !c.restDay && c.list.length) steps.push(['💪', 'Do today\'s workout', esc(S.plan), '<button class="btn sm" data-a="start-workout">Start</button>']);
   const mealDue = hr >= 19 ? 'dinner' : hr >= 13 ? 'lunch' : hr >= 9 ? 'breakfast' : null;
   if (mealDue && !meals[mealDue]) steps.push(['🍽️', 'Log your ' + mealDue, 'Takes about a minute', '<button class="btn sm alt" data-a="add-food" data-meal="' + mealDue + '">Log</button>']);
-  if (!steps.length) return '';
-  return '<div class="card nextstep"><div class="eyebrow" style="font-size:10px;margin-bottom:8px">Your next step' + (steps.length > 1 ? 's' : '') + '</div>' +
+  const fix = worked ? '<button class="linkbtn" data-a="day-pop" data-d="' + todayStr() + '" style="display:block;margin:-4px 4px 14px">' + 'Wrong weight or reps? Edit today\'s workout' + '</button>' : '';
+  if (!steps.length) return fix;
+  return fix + '<div class="card nextstep"><div class="eyebrow" style="font-size:10px;margin-bottom:8px">Your next step' + (steps.length > 1 ? 's' : '') + '</div>' +
     steps.map((s) => '<div class="nsrow"><span class="nse">' + s[0] + '</span><span class="grow"><b>' + s[1] + '</b><small>' + s[2] + '</small></span>' + s[3] + '</div>').join('') + '</div>';
 };
 

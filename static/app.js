@@ -1054,7 +1054,7 @@ async function viewHistory() {
     const live = !s.ended_at, full = s.total && s.done >= s.total;
     const when = s.date === td ? 'Today' : fmtDate(s.date);
     const time = live ? new Date(s.started_at * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : r0((s.duration_sec || 0) / 60) + ' min';
-    return '<div class="card tight" style="' + (live ? 'border-color:var(--cyan)' : '') + '"><div class="row between"><div><b>' + when + ' · ' + time + '</b><div class="small muted" style="margin-top:2px">' + (live ? 'Your routine · ' + s.done + ' of ' + s.total + ' done' : s.done + ' of ' + s.total + ' exercises · ' + s.sets + ' sets') + '</div></div><span class="badge ' + (live ? 'cyan' : full ? 'lime' : 'amber') + '">' + (live ? 'Live' : full ? 'Complete' : 'Partial') + '</span>' + (live ? '' : '<button class="btn alt sm" style="margin-left:8px" data-a="repeat-workout" data-id="' + s.id + '">Repeat</button>') + (live ? '' : '<button class="sq" style="width:36px;height:36px;color:var(--rose);margin-left:8px" data-a="hist-del" data-id="' + s.id + '" aria-label="Delete this workout">\u00d7</button>') + '</div></div>';
+    return '<div class="card tight" style="' + (live ? 'border-color:var(--cyan)' : '') + '"><div class="row between"><div><b>' + when + ' · ' + time + '</b><div class="small muted" style="margin-top:2px">' + (live ? 'Your routine · ' + s.done + ' of ' + s.total + ' done' : s.done + ' of ' + s.total + ' exercises · ' + s.sets + ' sets') + '</div></div><span class="badge ' + (live ? 'cyan' : full ? 'lime' : 'amber') + '">' + (live ? 'Live' : full ? 'Complete' : 'Partial') + '</span></div>' + (live ? '' : '<div class="row gap8" style="margin-top:10px"><button class="btn alt sm" style="flex:1" data-a="day-pop" data-d="' + s.date + '">Edit</button><button class="btn alt sm" style="flex:1" data-a="repeat-workout" data-id="' + s.id + '">Repeat</button><button class="sq" style="width:40px;height:40px" data-a="hist-del" data-id="' + s.id + '" aria-label="Delete this workout">\u00d7</button></div>') + '</div>';
   }).join('') : '<div class="card muted">Finish your first workout and it will show up here.</div>';
   setApp(h);
 }
@@ -1177,6 +1177,18 @@ async function disablePush() {
 
 // ---------- events ----------
 let nuRole = 'user';
+// Every set of a finished exercise as a tappable chip: logged numbers, or "add numbers" for sets done without them.
+function setChips(x, e, ds) {
+  const n = Math.max(e.sets_done || 0, ...e.sets.map((y) => y.set_no), 0); if (!n) return '';
+  let h = '';
+  for (let k = 1; k <= n; k++) {
+    const y = e.sets.find((z) => z.set_no === k);
+    h += '<button class="setchip' + (y ? '' : ' empty') + '" data-a="pset-edit" data-sid="' + x.id + '" data-seid="' + e.id + '" data-n="' + k + '" data-w="' + (y && y.weight_lb ? y.weight_lb : '') + '" data-r="' + (y && y.reps ? y.reps : '') + '" data-d="' + ds + '" data-name="' + esc(e.name) + '">' +
+      (y ? (y.weight_lb ? lbs(y.weight_lb) + ' × ' : '') + y.reps + (y.is_pr ? ' ★' : '') : 'Set ' + k + ': add') + '</button>';
+  }
+  if (n < 30) h += '<button class="setchip empty" data-a="pset-edit" data-sid="' + x.id + '" data-seid="' + e.id + '" data-n="' + (n + 1) + '" data-w="" data-r="" data-d="' + ds + '" data-name="' + esc(e.name) + '">+ Set</button>';
+  return '<span class="setchips">' + h + '</span>';
+}
 const actions = {
   reload() { location.reload(); },
   forgot() { toast('Ask your admin to reset your password.'); },
@@ -1210,7 +1222,7 @@ const actions = {
   },
   'pset-edit'(el) {
     const d = el.dataset;
-    sheet('<div class="eyebrow" style="font-size:11px">' + esc(d.name) + '</div><h2 class="title" style="font-size:24px;margin:4px 0 14px">Fix set ' + d.n + '</h2>' +
+    sheet('<div class="eyebrow" style="font-size:11px">' + esc(d.name) + '</div><h2 class="title" style="font-size:24px;margin:4px 0 14px">' + (d.w || d.r ? 'Edit' : 'Add numbers for') + ' set ' + d.n + '</h2>' +
       '<div class="two"><div class="field"><label>Weight (lb)</label><input id="pe-w" class="inputmono" type="number" inputmode="decimal" value="' + esc(d.w) + '"></div><div class="field"><label>Reps</label><input id="pe-r" class="inputmono" type="number" inputmode="numeric" value="' + esc(d.r) + '"></div></div>' +
       '<button class="btn block" data-a="pset-save" data-sid="' + d.sid + '" data-seid="' + d.seid + '" data-n="' + d.n + '" data-d="' + d.d + '">Save</button>' +
       '<button class="btn danger block" style="margin-top:10px" data-a="pset-del" data-sid="' + d.sid + '" data-seid="' + d.seid + '" data-n="' + d.n + '" data-d="' + d.d + '">Delete this set</button>');
@@ -1230,8 +1242,8 @@ const actions = {
     let h = '<h2 class="title" style="font-size:22px">' + esc(nice) + '</h2><div style="height:10px"></div>';
     if (d.sessions.length) h += d.sessions.map((x) => '<div class="card tight"><div class="row between"><b>' + esc(x.plan || 'Workout') + '</b><span class="small muted">' + x.minutes + ' min</span></div>' +
       x.exercises.map((e) => '<div class="small" style="margin-top:8px;line-height:1.45"><b class="soft">' + esc(e.name) + '</b><br><span class="muted">' +
-        (e.kind === 'sets' ? (e.sets.length ? '<span class="setchips">' + e.sets.map((y) => '<button class="setchip" data-a="pset-edit" data-sid="' + x.id + '" data-seid="' + e.id + '" data-n="' + y.set_no + '" data-w="' + (y.weight_lb || '') + '" data-r="' + (y.reps || '') + '" data-d="' + ds + '" data-name="' + esc(e.name) + '">' + (y.weight_lb ? lbs(y.weight_lb) + ' × ' : '') + y.reps + (y.is_pr ? ' ★' : '') + '</button>').join('') + '</span>' : e.sets_done + ' of ' + e.sets_total + ' sets') : (e.note ? esc(e.note) : Math.round(e.seconds / 60) + ' min')) + '</span></div>').join('') + '</div>').join('') +
-      (d.sessions.some((x) => x.exercises.some((e) => e.sets.length)) ? '<p class="small muted" style="margin:-4px 2px 10px">Logged a wrong number? Tap a set to fix it.</p>' : '');
+        (e.kind === 'sets' ? (setChips(x, e, ds) || 'No sets done') : (e.note ? esc(e.note) : Math.round(e.seconds / 60) + ' min')) + '</span></div>').join('') + '</div>').join('') +
+      (d.sessions.some((x) => x.exercises.some((e) => e.kind === 'sets' && e.sets_done)) ? '<p class="small muted" style="margin:-4px 2px 10px">Wrong weight or reps? Tap any set to change it.</p>' : '');
     else h += '<div class="card tight muted">No workout this day.</div>';
     const meals = Object.keys(d.meals || {});
     h += '<div class="card tight"><div class="row between"><b>Food</b><span class="small muted">' + r0(d.totals.calories) + ' of ' + r0(d.calorie_goal) + ' cal</span></div>' +
