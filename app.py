@@ -43,8 +43,9 @@ import insights
 import food_search
 import extras
 import onboard
+import coach
 
-MODULES = [api_tokens, workouts_plus, social_plus, food_plus, guide, tidy, programs, planner, insights, food_search, extras, onboard]
+MODULES = [api_tokens, workouts_plus, social_plus, food_plus, guide, tidy, programs, planner, insights, food_search, extras, onboard, coach]
 
 APP_VERSION = "1.0.0"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))

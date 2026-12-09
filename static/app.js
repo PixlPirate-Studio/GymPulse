@@ -497,7 +497,7 @@ async function renderToday(mode, loaded) {
     if (S.doc && S.doc.ended_at) h += '<div class="card hi tight small">Your last workout is saved on this phone and will upload as soon as you are online.</div>';
     if (isIOS() && !isStandalone()) h += '<div class="card hi tight"><b>Install ' + brand() + ' on your iPhone</b><div class="small muted" style="margin-top:4px">Tap the Share button in Safari, then "Add to Home Screen". It opens full screen and can buzz you when a rest is over.</div></div>';
     const restDay = todayPlan() === 'rest' && pickedToday() === null;
-    h += ext('tip', 'today') + ext('todayCard', { restDay, list, dy, s });
+    h += ext('tip', 'today') + ext('todayCard', { restDay, list, dy, s }) + ext('coachEntry');
     // week strip
     const names = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     h += '<div class="strip">' + p.week.days.map((d, i) => '<button class="sday ' + (d.date === todayStr() ? 'today' : '') + (d.worked ? ' worked' : '') + '" data-a="day-open" data-d="' + d.date + '" aria-label="See ' + d.date + '">' + names[i] + '<i>' + (+d.date.slice(8)) + '</i></button>').join('') + '</div>';
@@ -694,7 +694,8 @@ async function viewMe() {
   let h = '<div class="prof"><button class="me-av" data-a="avatar-sheet" aria-label="Change profile photo">' + (avImg(S.me.id) || esc(S.me.name[0].toUpperCase())) + '<span class="avcam">' + I('camera') + '</span></button><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div></div>';
   h += ext('tip', 'me');
   h += '<div class="qt stat ctr"><div class="c1"><span class="n">' + prog.streak + '</span><small>day streak</small></div><div class="c2"><span class="n">' + prog.week.workouts + '/' + (prog.workouts_per_week || 3) + '</span><small>this week</small></div><div class="c3"><span class="n">' + prog.total_sessions + '</span><small>sessions</small></div></div>';
-  h += '<div class="grp">' + row('progress', 'k3', 'Progress', 'Charts, calendar, photos, measurements and records', 'tab" data-t="progress') +
+  h += '<div class="grp">' + row('chat', 'k3', 'Ask ' + esc((S.coach && S.coach.name) || 'Jim'), 'Your AI coach for workouts and food questions', 'coach') +
+    row('progress', 'k3', 'Progress', 'Charts, calendar, photos, measurements and records', 'tab" data-t="progress') +
     row('body', 'k3', 'Body &amp; goals', 'Height, weight goal and daily calories', 'tab" data-t="body') + '</div>';
   h += '<div class="grp">' + row('dumb', 'k3', 'My workouts', 'Rename, reorder, edit', 'routine') +
     row('play', 'k3', 'Gym guide', 'Gym words, how-to for every machine, plate calculator', 'guide') +

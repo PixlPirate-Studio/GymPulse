@@ -1045,3 +1045,29 @@ body.simple .adv{display:none!important}
 .tplrow b{display:block;font-size:14px}
 .tplrow small{color:var(--muted);font-size:12px}
 .setchip.empty{border-style:dashed;color:var(--muted)}
+/* ---------- AI coach ---------- */
+.coachbar{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:#401063;color:#fff;border:0;border-radius:24px;padding:14px 16px;margin-bottom:12px;font:inherit;cursor:pointer}
+.coachbar b{display:block;font-family:'Archivo Black',sans-serif;text-transform:uppercase;font-weight:400;font-size:14px;letter-spacing:.3px}
+.coachbar small{display:block;font-size:12px;opacity:.8;margin-top:2px}
+.coachbar svg{width:18px;height:18px;opacity:.7}
+.cav{width:40px;height:40px;border-radius:50%;background:#F9E14C;color:#1C1C1E;display:grid;place-items:center;font-family:'Archivo Black',sans-serif;font-size:18px;flex:none}
+.clog{display:flex;flex-direction:column;gap:10px;min-height:40vh;max-height:calc(100vh - 290px);overflow-y:auto;padding:4px 2px 12px;-webkit-overflow-scrolling:touch}
+.cmsg{max-width:86%;display:flex;flex-direction:column}
+.cmsg.me{align-self:flex-end}.cmsg.bot{align-self:flex-start}
+.cb{padding:11px 14px;border-radius:20px;font-size:15px;line-height:1.45;word-wrap:break-word}
+.cmsg.me .cb{background:#5C327B;color:#fff;border-bottom-right-radius:6px}
+.cmsg.bot .cb{background:#2C2C2E;color:#fff;border-bottom-left-radius:6px}
+.cb.err{background:#3A3A3C;border:1px solid #E5484D}
+.cact{background:#1C1C1E;border:1px solid #401063;border-radius:18px;padding:12px 14px;margin-top:6px;color:#fff}
+.cacttitle{display:flex;align-items:center;gap:8px;font-weight:800;margin-bottom:6px}
+.cacttitle svg{width:18px;height:18px;color:#F9E14C}
+.cactrow{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid #2C2C2E;font-size:14px}
+.cactrow small{opacity:.7;white-space:nowrap}
+.csug{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.csug button{background:#2C2C2E;color:#fff;border:1px solid #3A3A3C;border-radius:16px;padding:9px 13px;font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.cinput{display:flex;gap:8px;align-items:flex-end;margin-top:8px}
+.cinput textarea{flex:1;resize:none;min-height:48px;max-height:120px;border-radius:24px;padding:13px 16px;background:#2C2C2E;color:#fff;border:1px solid #3A3A3C;font:inherit;font-size:16px}
+.cinput .btn{width:48px;min-height:48px;padding:0;border-radius:50%;flex:none}
+.typing{display:inline-flex;gap:4px}.typing i{width:7px;height:7px;border-radius:50%;background:#F9E14C;animation:cdot 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes cdot{0%,80%,100%{opacity:.25}40%{opacity:1}}

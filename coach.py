@@ -1,0 +1,348 @@
+"""
+AI Coach: a chat that answers fitness and food questions, using a model running on your own
+server with Ollama. It sees the person's own goals, food and workouts, and can suggest two kinds
+of actions (make a workout, log food) that only happen after the person taps to confirm.
+"""
+
+import datetime as dt
+import json
+import os
+import re
+import time
+import urllib.error
+import urllib.request
+
+from flask import Response, g, jsonify, request, stream_with_context
+
+import guide
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS coach_messages(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  content TEXT NOT NULL DEFAULT '',
+  action TEXT,
+  action_state TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_coach_user ON coach_messages(user_id, id);
+"""
+MIGRATIONS = ()
+
+DEFAULT_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
+DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
+MEALS = ("breakfast", "lunch", "dinner", "snacks")
+
+TOOLS = [
+    {"type": "function", "function": {
+        "name": "create_workout",
+        "description": "Suggest a new saved workout for the person. Use exercise names from the GymPulse library when possible. "
+                       "The person must confirm before it is saved.",
+        "parameters": {"type": "object", "required": ["name", "exercises"], "properties": {
+            "name": {"type": "string", "description": "Short workout name, like 'Leg Day'"},
+            "exercises": {"type": "array", "items": {"type": "object", "required": ["name"], "properties": {
+                "name": {"type": "string"},
+                "sets": {"type": "integer", "description": "Number of sets (0 for timed cardio)"},
+                "reps": {"type": "string", "description": "Rep range, like '10-12'"},
+                "minutes": {"type": "number", "description": "Minutes, for timed cardio or stretching"}}}}}}}},
+    {"type": "function", "function": {
+        "name": "log_food",
+        "description": "Suggest adding foods the person says they ate to their food diary, with your best calorie and macro estimates. "
+                       "The person must confirm before it is saved.",
+        "parameters": {"type": "object", "required": ["meal", "items"], "properties": {
+            "meal": {"type": "string", "enum": list(MEALS)},
+            "items": {"type": "array", "items": {"type": "object", "required": ["name", "calories"], "properties": {
+                "name": {"type": "string", "description": "Food and amount, like '2 large eggs'"},
+                "calories": {"type": "number"}, "protein": {"type": "number"},
+                "carbs": {"type": "number"}, "fat": {"type": "number"}}}}}}}},
+]
+
+
+def _post(url, payload, timeout=300, stream=False):
+    req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"),
+                                 headers={"Content-Type": "application/json"})
+    r = urllib.request.urlopen(req, timeout=timeout)
+    return r if stream else json.loads(r.read().decode("utf-8"))
+
+
+def register(app, h):
+    db, rows, one, err, body, num, text = h.db, h.rows, h.one, h.err, h.body, h.num, h.text
+    login_required, now = h.login_required, h.now
+
+    def settings():
+        s = {r["key"]: r["value"] for r in rows("SELECT key, value FROM app_settings WHERE key LIKE 'ollama_%'")}
+        return {"url": (s.get("ollama_url") or DEFAULT_URL).rstrip("/"), "model": s.get("ollama_model") or DEFAULT_MODEL,
+                "on": s.get("ollama_on", "1") != "0", "name": s.get("ollama_name") or "Jim"}
+
+    # ---------------- what the coach knows about this person ----------------
+    def context_for(uid):
+        today = h.valid_date(None)
+        me = one("SELECT COALESCE(NULLIF(display_name,''), username) AS name FROM users WHERE id=?", (uid,))
+        p = one("SELECT * FROM profiles WHERE user_id=?", (uid,)) or {}
+        gl = h.goals_on(uid, today)
+        food = rows("SELECT meal, name, calories, protein FROM diary WHERE user_id=? AND date=? ORDER BY id", (uid, today))
+        eaten = {k: round(sum((f[k] or 0) for f in food)) for k in ("calories", "protein")}
+        w = one("SELECT weight_lb, date FROM weights WHERE user_id=? ORDER BY date DESC LIMIT 1", (uid,))
+        recent = rows("SELECT s.date, s.plan, GROUP_CONCAT(e.name, ', ') AS ex FROM sessions s JOIN session_exercises e ON e.session_id=s.id "
+                      "WHERE s.user_id=? AND s.ended_at IS NOT NULL AND (e.completed=1 OR e.sets_done>0) "
+                      "GROUP BY s.id ORDER BY s.date DESC, s.id DESC LIMIT 6", (uid,))
+        best = rows("SELECT e.name, MAX(l.weight_lb) AS w FROM set_logs l JOIN session_exercises e ON e.id=l.session_exercise_id "
+                    "JOIN sessions s ON s.id=e.session_id WHERE s.user_id=? AND l.weight_lb>0 AND COALESCE(l.kind,'')<>'w' "
+                    "GROUP BY LOWER(e.name) ORDER BY MAX(s.date) DESC LIMIT 12", (uid,))
+        plans = h.plan_names(uid)
+        lines = [
+            "Today is %s (%s)." % (today, dt.date.fromisoformat(today).strftime("%A")),
+            "Name: %s." % (me["name"] if me else "friend"),
+            "Profile: %s" % ", ".join("%s %s" % (k, p[k]) for k in ("age", "sex", "height_in", "activity", "workouts_per_week", "goal_weight_lb") if p.get(k)),
+            "Latest weight: %s lb (%s)." % (w["weight_lb"], w["date"]) if w else "No weigh-ins yet.",
+            "Daily goals: %d calories (includes %d from exercise today), %dg protein, %dg carbs, %dg fat." % (
+                gl["calories"], gl.get("steps_bonus", 0), gl["protein"], gl["carbs"], gl["fat"]),
+            "Eaten today: %d calories, %dg protein. Items: %s." % (eaten["calories"], eaten["protein"],
+                                                                   "; ".join("%s (%s, %d cal)" % (f["name"], f["meal"], f["calories"] or 0) for f in food) or "nothing yet"),
+            "Saved workouts: %s." % (", ".join(plans) or "none"),
+            "Recent workouts: %s." % (" | ".join("%s %s: %s" % (r["date"], r["plan"] or "Workout", r["ex"]) for r in recent) or "none yet"),
+            "Heaviest recent lifts: %s." % (", ".join("%s %g lb" % (r["name"], r["w"]) for r in best) or "none yet"),
+        ]
+        return "\n".join(lines)
+
+    def gear(r):
+        slug, name, cat = r[0], r[1].lower(), r[2]
+        if cat == "Cardio":
+            return "cardio machine"
+        if cat in ("Recovery", "Flexibility") or slug in ("stretch",):
+            return "stretch/recovery"
+        if "smith" in slug:
+            return "Smith machine (guided bar)"
+        if "cable" in slug or slug in ("face-pull", "triceps-pushdown", "cable-crossover"):
+            return "cable machine"
+        if slug.startswith("db-") or slug in ("goblet-squat", "rdl", "incline-db-press", "db-bench"):
+            return "free weights"
+        if slug in ("plank", "side-plank", "dead-bug", "crunch", "lunge", "step-up", "glute-bridge", "push-up", "calf-raise",
+                    "ball-crunch", "band-pull-apart", "bird-dog", "wall-sit"):
+            return "bodyweight/mat"
+        return "machine"
+
+    LIB = "\n".join("- %s [%s, %s]" % (r[1], gear(r), r[2]) for r in guide.G)
+    SYSTEM = (
+        "You are %(name)s, the friendly fitness and nutrition coach inside GymPulse, a family workout and food tracker. "
+        "The people using it are beginners at a Planet Fitness gym. Use plain, warm, encouraging words; no jargon. "
+        "Keep answers short (a few sentences or a short list) unless asked for detail. "
+        "Use the person's data below to make answers personal. Never invent data you weren't given.\n"
+        "When the person asks for a workout, call create_workout. Use ONLY exercise names from this library, and respect "
+        "what they ask for: if they say machines only or no free weights, use only [machine] and [cardio machine] items "
+        "(not free weights, cables, Smith or bodyweight). Match the body area they ask for (leg day = Lower Body).\n"
+        "Fit the time they give: count about 2.5 minutes per set including rest, plus the minutes of any cardio or stretching. "
+        "A 30 minute workout is roughly a 5 minute warm-up, 8-9 sets total, and 3 minutes of stretching.\n"
+        "Beginners: 2-3 sets of 10-12 reps. Give the workout a short clear name.\nLibrary:\n%(lib)s\n"
+        "When they tell you what they ate and want it logged, call log_food with honest estimates.\n"
+        "Safety: you are not a doctor. For pain, injuries, chest pain, dizziness, pregnancy, eating disorders or medical conditions, "
+        "suggest stopping and checking with a doctor. Never recommend eating under 1,200 calories a day or losing more than 2 lb a week."
+    )
+
+    def history(uid, n=16):
+        msgs = rows("SELECT role, content FROM coach_messages WHERE user_id=? ORDER BY id DESC LIMIT ?", (uid, n))
+        return [{"role": m["role"], "content": m["content"]} for m in reversed(msgs) if m["content"]]
+
+    # ---------------- turning a tool call into a confirmable action ----------------
+    def clean_action(name, args):
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except ValueError:
+                return None
+        if name == "create_workout":
+            exs = []
+            for e in (args.get("exercises") or [])[:15]:
+                nm = text(e.get("name"), 60)
+                if not nm:
+                    continue
+                row = guide.find_by_name(nm)
+                mins = num(e.get("minutes"), 0, 120, 0)
+                timed = (row and row[3] == "timed") or (mins and not e.get("sets"))
+                exs.append({"name": row[1] if row else nm, "category": row[2] if row else "Other",
+                            "kind": "timed" if timed else "sets",
+                            "sets_total": 0 if timed else int(num(e.get("sets"), 1, 10, row[4] if row and row[4] else 3)),
+                            "reps": "" if timed else (text(e.get("reps"), 20) or (row[5] if row else "10-12")),
+                            "seconds": int(mins * 60) if timed and mins else (row[6] if row else 60), "known": bool(row)})
+            if not exs:
+                return None
+            return {"type": "create_workout", "name": text(args.get("name"), 40) or "Coach workout", "exercises": exs}
+        if name == "log_food":
+            meal = args.get("meal") if args.get("meal") in MEALS else "snacks"
+            items = []
+            for it in (args.get("items") or [])[:12]:
+                nm = text(it.get("name"), 80)
+                if nm:
+                    items.append({"name": nm, "calories": round(num(it.get("calories"), 0, 5000, 0)),
+                                  "protein": round(num(it.get("protein"), 0, 400, 0), 1), "carbs": round(num(it.get("carbs"), 0, 800, 0), 1),
+                                  "fat": round(num(it.get("fat"), 0, 400, 0), 1)})
+            if not items:
+                return None
+            return {"type": "log_food", "meal": meal, "items": items}
+        return None
+
+    def save_msg(uid, role, content, action=None):
+        cur = db().execute("INSERT INTO coach_messages(user_id,role,content,action,action_state,created_at) VALUES(?,?,?,?,?,?)",
+                           (uid, role, content, json.dumps(action) if action else None, "pending" if action else None, now()))
+        db().commit()
+        return cur.lastrowid
+
+    def msg_out(m):
+        return {"id": m["id"], "role": m["role"], "content": m["content"],
+                "action": json.loads(m["action"]) if m["action"] else None, "action_state": m["action_state"], "at": m["created_at"]}
+
+    # ---------------- endpoints ----------------
+    @app.get("/api/coach")
+    @login_required()
+    def api_coach():
+        cfg = settings()
+        ms = rows("SELECT * FROM coach_messages WHERE user_id=? ORDER BY id DESC LIMIT 60", (g.user["id"],))
+        return jsonify({"on": cfg["on"], "model": cfg["model"], "name": cfg["name"], "messages": [msg_out(m) for m in reversed(ms)]})
+
+    @app.post("/api/coach/chat")
+    @login_required()
+    def api_coach_chat():
+        """Send a message. The answer streams back as lines of JSON: {"t": text}, then {"done": message}."""
+        uid = g.user["id"]
+        cfg = settings()
+        if not cfg["on"]:
+            return err("The coach is turned off on this server.", 503)
+        msg = text(body().get("message"), 2000).strip()
+        if not msg:
+            return err("Type a question first.")
+        past = history(uid)
+        save_msg(uid, "user", msg)
+        system = SYSTEM % {"name": cfg["name"], "lib": LIB}
+        messages = [{"role": "system", "content": system + "\n\nAbout this person:\n" + context_for(uid)}] + past + [{"role": "user", "content": msg}]
+
+        def ask(with_tools):
+            payload = {"model": cfg["model"], "messages": messages, "stream": True, "options": {"temperature": 0.4}}
+            if with_tools:
+                payload["tools"] = TOOLS
+            return _post(cfg["url"] + "/api/chat", payload, stream=True)
+
+        def gen():
+            out, calls = [], []
+            try:
+                try:
+                    r = ask(True)
+                except urllib.error.HTTPError as e:
+                    detail = e.read().decode("utf-8", "replace")
+                    if "does not support tools" not in detail:
+                        raise RuntimeError(detail[:200])
+                    r = ask(False)          # older models can still chat, just not make workouts or log food
+                for line in r:
+                    if not line.strip():
+                        continue
+                    part = json.loads(line)
+                    if part.get("error"):
+                        raise RuntimeError(part["error"])
+                    m = part.get("message") or {}
+                    if m.get("content"):
+                        out.append(m["content"])
+                        yield json.dumps({"t": m["content"]}) + "\n"
+                    for tc in m.get("tool_calls") or []:
+                        calls.append(tc.get("function") or {})
+                    if part.get("done"):
+                        break
+            except urllib.error.URLError as e:
+                yield json.dumps({"error": "Can't reach the AI on the server (%s). Check the Coach settings." % getattr(e, "reason", e)}) + "\n"
+                return
+            except Exception as e:
+                yield json.dumps({"error": "The AI had a problem: %s" % str(e)[:160]}) + "\n"
+                return
+            action = None
+            for c in calls:
+                action = clean_action(c.get("name"), c.get("arguments") or {})
+                if action:
+                    break
+            reply = "".join(out).strip()
+            if action and not reply:
+                reply = ("Here's a workout I put together. Want me to save it?" if action["type"] == "create_workout"
+                         else "Here's what I'd log. Want me to add it?")
+            if not reply:
+                reply = "Sorry, I didn't catch that. Could you ask another way?"
+            with app.app_context():
+                g.user = {"id": uid}
+                mid = save_msg(uid, "assistant", reply, action)
+                m = one("SELECT * FROM coach_messages WHERE id=?", (mid,))
+                yield json.dumps({"done": msg_out(m)}) + "\n"
+
+        return Response(stream_with_context(gen()), mimetype="application/x-ndjson",
+                        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+    @app.post("/api/coach/action/<int:mid>")
+    @login_required()
+    def api_coach_action(mid):
+        """Do (or dismiss) what the coach suggested, once the person confirms."""
+        uid = g.user["id"]
+        m = one("SELECT * FROM coach_messages WHERE id=? AND user_id=?", (mid, uid))
+        if not m or not m["action"] or m["action_state"] != "pending":
+            return err("That suggestion isn't available any more.", 404)
+        if body().get("dismiss"):
+            db().execute("UPDATE coach_messages SET action_state='dismissed' WHERE id=?", (mid,))
+            db().commit()
+            return jsonify({"ok": True, "state": "dismissed"})
+        a = json.loads(m["action"])
+        result = {}
+        if a["type"] == "create_workout":
+            names = h.plan_names(uid)
+            name, n = a["name"], 2
+            while name in names:
+                name = "%s (%d)" % (a["name"], n)
+                n += 1
+            db().execute("INSERT INTO plans(user_id,name) VALUES(?,?)", (uid, name))
+            for pos, e in enumerate(a["exercises"]):
+                db().execute("INSERT INTO routine(user_id,position,name,category,note,kind,sets_total,seconds,reps,plan) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                             (uid, pos, e["name"], e["category"], "", e["kind"], e["sets_total"], e["seconds"], e["reps"], name))
+            result = {"plan": name}
+        elif a["type"] == "log_food":
+            d = h.valid_date(body().get("date"))
+            for it in a["items"]:
+                h.add_diary(uid, d, a["meal"], it["name"], "1 serving", 1, it["calories"], it["protein"], it["carbs"], it["fat"])
+            result = {"meal": a["meal"], "date": d}
+        db().execute("UPDATE coach_messages SET action_state='done' WHERE id=?", (mid,))
+        db().commit()
+        return jsonify({"ok": True, "state": "done", **result})
+
+    @app.delete("/api/coach")
+    @login_required()
+    def api_coach_clear():
+        db().execute("DELETE FROM coach_messages WHERE user_id=?", (g.user["id"],))
+        db().commit()
+        return jsonify({"ok": True})
+
+    # ---------------- admin: where the AI lives ----------------
+    @app.get("/api/admin/coach")
+    @login_required(admin=True)
+    def api_coach_settings():
+        cfg = settings()
+        models, error = [], None
+        try:
+            req = urllib.request.Request(cfg["url"] + "/api/tags")
+            with urllib.request.urlopen(req, timeout=5) as r:
+                models = [m["name"] for m in json.loads(r.read().decode("utf-8")).get("models", [])]
+        except Exception as e:
+            error = str(getattr(e, "reason", e))[:120]
+        return jsonify(dict(cfg, models=models, error=error))
+
+    @app.put("/api/admin/coach")
+    @login_required(admin=True)
+    def api_coach_settings_set():
+        b = body()
+        if "url" in b:
+            u = text(b.get("url"), 200).strip().rstrip("/")
+            if u and not re.match(r"^https?://", u):
+                u = "http://" + u
+            db().execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES('ollama_url',?)", (u,))
+        if "model" in b:
+            db().execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES('ollama_model',?)", (text(b.get("model"), 80).strip(),))
+        if "name" in b:
+            db().execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES('ollama_name',?)", (text(b.get("name"), 20).strip() or "Jim",))
+        if "on" in b:
+            db().execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES('ollama_on',?)", ("1" if b.get("on") else "0",))
+        db().commit()
+        return api_coach_settings()
+
+    h.features.append("coach")
