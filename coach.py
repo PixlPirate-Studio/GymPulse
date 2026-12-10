@@ -55,9 +55,20 @@ def flow_for(slug):
     return "strength"
 
 
-def card_out(r):
+def card_out(r, photos=None):
+    import onboard
+    k = onboard.key_for(r[1])
+    p = (photos or {}).get(k)
     return {"slug": r[0], "name": r[1], "category": r[2], "kind": r[3], "sets": r[4] or 3, "reps": r[5] or "10-12",
-            "rest": r[6] or 75, "muscles": r[8], "flow": flow_for(r[0])}
+            "rest": r[6] or 75, "muscles": r[8], "flow": flow_for(r[0]), "photo": (k + "?v=%d" % p["updated_at"]) if p else None}
+
+
+def custom_out(p):
+    """A machine someone added with their own name and photo."""
+    timed = p.get("kind") == "timed"
+    return {"slug": "my-" + p["key"], "name": p["name"], "category": p.get("category") or ("Cardio" if timed else "Other"),
+            "kind": "timed" if timed else "sets", "sets": 3, "reps": "10-12", "rest": 75, "muscles": "",
+            "flow": "cardio" if timed else "strength", "photo": p["key"] + "?v=%d" % p["updated_at"], "custom": True}
 MEALS = ("breakfast", "lunch", "dinner", "snacks")
 
 TOOLS = [
@@ -348,7 +359,23 @@ def register(app, h):
         "Pick from this list, using the exact names:\n%s\n"
         "Reply with JSON only, like {\"best\": \"exact name from the list\", \"others\": [\"next most likely\", \"another\"], "
         "\"seen\": \"a few words about what you see\"}. If nothing on the list fits, put a short plain name for the machine in best."
-    ) % SEE
+    )
+
+    def gym_machines():
+        """Photos people took at their gym: key -> row. Ones that aren't library cards are their own machines."""
+        import onboard
+        lib = {onboard.key_for(r[1]) for r in guide.G}
+        ps = {p["key"]: dict(p) for p in rows("SELECT * FROM machine_photos")}
+        return ps, [p for k, p in ps.items() if k not in lib]
+
+    def find_machine(nm, ps, custom):
+        import onboard
+        k = onboard.key_for(nm)
+        for p in custom:
+            if p["key"] == k or (len(k) > 4 and (k in p["key"] or p["key"] in k)):
+                return custom_out(p)
+        r = guide.find_by_name(nm)
+        return card_out(r, ps) if r else None
 
     @app.post("/api/coach/identify")
     @login_required()
@@ -365,7 +392,8 @@ def register(app, h):
         import base64
         payload = {"model": cfg["vision"] or cfg["model"], "stream": False, "format": "json", "keep_alive": "15m",
                    "options": {"temperature": 0.1},
-                   "messages": [{"role": "system", "content": SEE_PROMPT},
+                   "messages": [{"role": "system", "content": SEE_PROMPT % (SEE + "".join(
+                       "\n- %s (a machine at this gym)" % p["name"] for p in gym_machines()[1]))},
                                 {"role": "user", "content": "Which machine is this?", "images": [base64.b64encode(raw).decode("ascii")]}]}
         try:
             out = _post(cfg["url"] + "/api/chat", payload, timeout=180)
@@ -387,21 +415,25 @@ def register(app, h):
             ans = {"best": content.strip()[:60]}
         names = [ans.get("best")] + list(ans.get("others") or [])[:3]
         cands, guess = [], None
+        ps, custom = gym_machines()
         for nm in names:
             nm = text(nm, 60) if isinstance(nm, str) else ""
             if not nm:
                 continue
-            r = guide.find_by_name(nm)
-            if r and all(c["slug"] != r[0] for c in cands):
-                cands.append(card_out(r))
-            elif not r and guess is None and not cands:
+            c = find_machine(nm, ps, custom)
+            if c and all(x["slug"] != c["slug"] for x in cands):
+                cands.append(c)
+            elif not c and guess is None and not cands:
                 guess = nm
         return jsonify({"candidates": cands, "guess": guess, "seen": text(ans.get("seen"), 120) or ""})
 
     @app.get("/api/coach/machines")
     @login_required()
     def api_coach_machines():
-        return jsonify({"machines": [card_out(r) for r in guide.G]})
+        ps, custom = gym_machines()
+        out = [dict(custom_out(p), gear="machine") for p in custom] + [dict(card_out(r, ps), gear=gear(r)) for r in guide.G]
+        out.sort(key=lambda m: 0 if m["photo"] else 1)     # your gym's machines first
+        return jsonify({"machines": out})
 
     # ---------------- admin: where the AI lives ----------------
     @app.get("/api/admin/coach")

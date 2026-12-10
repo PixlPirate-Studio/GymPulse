@@ -119,3 +119,30 @@ def test_snap_machine(app):
     c.put("/api/admin/coach", json={"url": "http://127.0.0.1:9"}, headers=H)
     r = c.post("/api/coach/identify", data={"photo": (io.BytesIO(b"x"), "m.jpg")}, headers=H, content_type="multipart/form-data")
     assert r.status_code == 503 and "list" in r.get_json()["error"]
+
+
+def test_gym_machines(app):
+    import io
+    from PIL import Image
+    url = start()
+    c = client(app); setup_admin(c)
+    c.put("/api/admin/coach", json={"url": url}, headers=H)
+
+    def jpg():
+        b = io.BytesIO(); Image.new("RGB", (40, 30), (9, 9, 9)).save(b, "JPEG"); b.seek(0); return b
+    # a photo of a library machine, and a machine of the gym's own
+    assert c.post("/api/machine-photo", data={"name": "Leg Extension", "photo": (jpg(), "a.jpg")}, headers=H, content_type="multipart/form-data").status_code == 200
+    assert c.post("/api/machine-photo", data={"name": "Hydro Rower 3000", "kind": "timed", "category": "Cardio", "photo": (jpg(), "a.jpg")},
+                  headers=H, content_type="multipart/form-data").status_code == 200
+    ms = c.get("/api/coach/machines", headers=H).get_json()["machines"]
+    top = [m["name"] for m in ms[:2]]
+    assert "Leg Extension" in top and "Hydro Rower 3000" in top and not ms[2]["photo"]
+    mine = next(m for m in ms if m["name"] == "Hydro Rower 3000")
+    assert mine["custom"] and mine["flow"] == "cardio" and mine["kind"] == "timed"
+    # the photo model gets to choose the gym's own machines too
+    r = c.post("/api/coach/identify", data={"photo": (io.BytesIO(b"jpeg"), "m.jpg")}, headers=H, content_type="multipart/form-data").get_json()
+    assert "Hydro Rower 3000" in SEEN["vision"]["messages"][0]["content"]
+    assert r["candidates"][0]["photo"].startswith("leg-extension")
+    # big phone photos are allowed through
+    big = io.BytesIO(b"x" * (3 * 1024 * 1024))
+    assert c.post("/api/machine-photo", data={"name": "Leg Press", "photo": (big, "b.jpg")}, headers=H, content_type="multipart/form-data").status_code == 400

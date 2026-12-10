@@ -25,7 +25,8 @@ CREATE TABLE IF NOT EXISTS machine_photos(
   updated_at INTEGER NOT NULL
 );
 """
-MIGRATIONS = (("profiles", "step_cal", "INTEGER DEFAULT 1"),)
+MIGRATIONS = (("profiles", "step_cal", "INTEGER DEFAULT 1"), ("machine_photos", "kind", "TEXT DEFAULT ''"),
+              ("machine_photos", "category", "TEXT DEFAULT ''"))
 
 DEFAULTS = {"simple": True, "welcomed": False, "tips": [], "remind_workout": True, "workout_time": "17:00",
             "remind_food": True, "food_time": "19:30", "sent": {}}
@@ -119,8 +120,12 @@ def register(app, h):
             return err("That file doesn't look like a photo.")
         img.thumbnail((1200, 1200))
         img.save(mp_path(k), "JPEG", quality=82)
-        db().execute("INSERT OR REPLACE INTO machine_photos(key,name,user_id,updated_at) VALUES(?,?,?,?)",
-                     (k, text(request.form.get("name"), 80), g.user["id"], now()))
+        kind = request.form.get("kind") if request.form.get("kind") in ("sets", "timed") else ""
+        cat = text(request.form.get("category"), 30)
+        prev = one("SELECT kind, category FROM machine_photos WHERE key=?", (k,)) or {}
+        db().execute("INSERT OR REPLACE INTO machine_photos(key,name,user_id,updated_at,kind,category) VALUES(?,?,?,?,?,?)",
+                     (k, text(request.form.get("name"), 80), g.user["id"], now(), kind or prev.get("kind") or "",
+                      cat or prev.get("category") or ""))
         db().commit()
         return jsonify({"key": k, "v": now()})
 

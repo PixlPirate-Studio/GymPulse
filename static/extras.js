@@ -673,6 +673,7 @@ X.boot = () => { loadCoach(); return baseBoot ? baseBoot() : ''; };
 (function () {
 const G = window.GP; if (!G) return;
 const { S, actions, GET, toast, fail, esc, I, sheet, closeSheet, todayStr, $ } = G;
+const X = window.GPX;
 const who = () => esc((S.coach && S.coach.name) || 'Jim');
 const kg = () => ((S.stats && +S.stats.weight_lb) || 170) * 0.4536;
 const r1 = (x) => Math.round(x * 10) / 10;
@@ -702,7 +703,7 @@ actions.snap = () => {
 };
 async function look(file) {
   const p = await shrinkPhoto(file, 1024);
-  F = { url: p.url };
+  F = { url: p.url, blob: p.blob };
   sheet(photoTop() + say(who() + ' is looking at your photo <span class="typing"><i></i><i></i><i></i></span>') + '<p class="small muted" style="text-align:center;margin-top:10px">The first photo can take a little while.</p>');
   try {
     const fd = new FormData(); fd.append('photo', p.blob, 'machine.jpg');
@@ -721,22 +722,33 @@ function paintConfirm() {
     return sheet(photoTop() + say('I couldn\'t match that one' + (F.guess ? ' (it looks like ' + esc(F.guess) + ')' : '') + '. Which machine is it?') +
       '<button class="btn block" data-a="snap-list" style="margin-top:14px">Pick from the list</button><button class="btn alt block" data-a="snap" style="margin-top:10px">Try another photo</button>');
   }
-  sheet(photoTop() + say('Looks like the <b>' + esc(c[0].name) + '</b>. Is that right?') +
+  sheet(photoTop() + say('Looks like the <b>' + esc(c[0].name) + '</b>. Is that right?') + (c[0].photo ? '<div class="snapcmp"><img src="/api/machine-photo/' + c[0].photo + '" alt=""><span>Your gym\'s ' + esc(c[0].name) + '</span></div>' : '') +
     '<div class="row gap8" style="margin-top:14px"><button class="btn" style="flex:2" data-a="snap-pick" data-i="0">Yes, that\'s it</button><button class="btn alt" style="flex:1" data-a="snap-list">No</button></div>' +
-    (c.length > 1 ? '<div class="lbl" style="margin:18px 0 8px">Or is it…</div>' + c.slice(1).map((m, i) => '<button class="snapalt" data-a="snap-pick" data-i="' + (i + 1) + '"><b>' + esc(m.name) + '</b><small>' + esc(m.muscles || m.category) + '</small></button>').join('') : ''));
+    (c.length > 1 ? '<div class="lbl" style="margin:18px 0 8px">Or is it…</div>' + c.slice(1).map((m, i) => '<button class="snapalt row2" data-a="snap-pick" data-i="' + (i + 1) + '">' + mthumb(m) + '<span><b>' + esc(m.name) + '</b><small>' + esc(m.muscles || m.category) + '</small></span></button>').join('') : ''));
+}
+const mthumb = (m) => m.photo ? '<span class="mth"><img src="/api/machine-photo/' + m.photo + '" alt="" loading="lazy"></span>' : '<span class="mth">' + G.thumbFor(m.name) + '</span>';
+async function machines(fresh) {
+  if (!MACH || fresh) { const r = await GET('/api/coach/machines'); MACH = r.machines; }
+  return MACH;
 }
 actions['snap-list'] = async () => {
-  if (!MACH) { try { MACH = (await GET('/api/coach/machines')).machines; } catch (e) { return fail(e); } }
-  sheet('<h2 class="title" style="font-size:24px;margin-bottom:12px">Which machine?</h2><div class="field"><input id="snap-q" placeholder="Search, like leg press or bike" autocomplete="off"></div><div id="snap-ml"></div>');
+  try { await machines(); } catch (e) { return fail(e); }
+  sheet('<h2 class="title" style="font-size:24px;margin-bottom:12px">Which machine?</h2><div class="field"><input id="snap-q" placeholder="Search, like leg press or bike" autocomplete="off"></div><div id="snap-ml"></div>' +
+    '<button class="btn alt block" data-a="gym-machines" style="margin-top:14px">' + I('camera') + ' Add photos of your gym\'s machines</button>');
   const draw = () => {
-    const q = G.nrm($('#snap-q').value), list = MACH.filter((m) => !q || G.nrm(m.name + ' ' + m.muscles + ' ' + m.category).indexOf(q) >= 0);
-    $('#snap-ml').innerHTML = list.map((m) => '<button class="snapalt" data-a="snap-pick" data-slug="' + m.slug + '"><b>' + esc(m.name) + '</b><small>' + esc(m.muscles || m.category) + '</small></button>').join('') || '<p class="small muted">Nothing matches. Try another word.</p>';
+    const q = G.nrm($('#snap-q').value), hit = (m) => !q || G.nrm(m.name + ' ' + m.muscles + ' ' + m.category).indexOf(q) >= 0;
+    const mine = MACH.filter((m) => m.photo && hit(m)), rest = MACH.filter((m) => !m.photo && hit(m));
+    $('#snap-ml').innerHTML = (mine.length ? '<div class="lbl" style="margin:4px 0 8px">At your gym</div><div class="mgrid">' + mine.map((m) => '<button class="mtile" data-a="snap-pick" data-slug="' + m.slug + '">' + mthumb(m) + '<b>' + esc(m.name) + '</b></button>').join('') + '</div>' : '') +
+      (rest.length ? '<div class="lbl" style="margin:14px 0 8px">' + (mine.length ? 'Everything else' : 'All machines and exercises') + '</div>' + rest.map((m) => '<button class="snapalt row2" data-a="snap-pick" data-slug="' + m.slug + '">' + mthumb(m) + '<span><b>' + esc(m.name) + '</b><small>' + esc(m.muscles || m.category) + '</small></span></button>').join('') : '') ||
+      '<p class="small muted">Nothing matches. Try another word.</p>';
   };
   $('#snap-q').addEventListener('input', draw); draw();
 };
+actions['snap-pick-start'] = () => { F = null; actions['snap-list'](); };
 actions['snap-pick'] = (el) => {
   const m = el.dataset.slug ? MACH.find((x) => x.slug === el.dataset.slug) : F.cands[+el.dataset.i];
   if (!m) return;
+  if (F && F.blob && !m.photo) savePhoto(m, F.blob);     // first photo of this machine: keep it for everyone
   F = Object.assign(F || {}, { m, a: {}, step: 0, steps: stepsFor(m) });
   F.a = defaults(m);
   if (m.flow === 'strength' || m.flow === 'bodyweight') loadLast(m);
@@ -744,11 +756,11 @@ actions['snap-pick'] = (el) => {
 };
 
 // ---- the questions ----
-const CARDIO = ['treadmill', 'bike', 'elliptical', 'stairs', 'rower', 'recovery', 'hold'];
+const CARDIO = ['treadmill', 'bike', 'elliptical', 'stairs', 'rower', 'recovery', 'hold', 'cardio'];
 function stepsFor(m) {
   return ({ strength: ['weight', 'reps', 'sets'], bodyweight: ['reps', 'sets'], hold: ['secs', 'times'],
     treadmill: ['min', 'miles', 'speed', 'incline'], bike: ['min', 'level', 'miles'], elliptical: ['min', 'level'],
-    stairs: ['min', 'level'], rower: ['min', 'meters'], recovery: ['min'] }[m.flow] || ['weight', 'reps', 'sets']).concat(['review']);
+    stairs: ['min', 'level'], rower: ['min', 'meters'], recovery: ['min'], cardio: ['min', 'level'] }[m.flow] || ['weight', 'reps', 'sets']).concat(['review']);
 }
 function defaults(m) {
   const reps = parseInt(String(m.reps).split('-').pop(), 10) || 10;
@@ -782,7 +794,7 @@ function ask() {
   if (k === 'review') return review();
   const q = Q(k), v = F.a[k];
   const n = F.steps.filter((x) => x !== 'review').length, at = F.steps.indexOf(k) + 1;
-  sheet('<div class="snaphead">' + G.thumbFor(F.m.name) + '<div><div class="eyebrow" style="font-size:10px">' + esc(F.m.name) + '</div><div class="small muted">Question ' + at + ' of ' + n + '</div></div></div>' +
+  sheet('<div class="snaphead">' + mthumb(F.m) + '<div><div class="eyebrow" style="font-size:10px">' + esc(F.m.name) + '</div><div class="small muted">Question ' + at + ' of ' + n + '</div></div></div>' +
     say(q.q) +
     '<div class="snapin"><button class="stp" data-a="snap-step" data-d="-' + q.step + '" aria-label="Less">−</button><input id="snap-v" class="inputmono" type="number" inputmode="' + q.mode + '" step="' + q.step + '" min="0" value="' + (v === undefined || v === null || (v === 0 && q.skip) ? '' : v) + '" placeholder="0"><span class="u">' + q.unit + '</span><button class="stp" data-a="snap-step" data-d="' + q.step + '" aria-label="More">+</button></div>' +
     '<div class="snapchips">' + q.chips.map((c) => '<button data-a="snap-chip" data-v="' + c + '">' + c + (q.unit === '%' ? '%' : '') + '</button>').join('') + (k === 'weight' ? '<button data-a="snap-chip" data-v="0">No weight</button>' : '') + '</div>' +
@@ -826,6 +838,7 @@ function cardio() {
   else if (m.flow === 'stairs') met = a.level ? Math.min(12, 6 + a.level * 0.35) : 9;
   else if (m.flow === 'rower') { const pace = a.meters && min ? a.meters / min : 0; met = !pace ? 7 : pace < 100 ? 4.8 : pace < 150 ? 7 : 8.5; }
   else if (m.flow === 'hold') met = 3.8;
+  else if (m.flow === 'cardio') met = a.level ? Math.min(10, 4 + a.level * 0.35) : 5.5;
   else met = m.slug === 'hydromassage' ? 1.2 : 2.3;
   return { min, miles, mph, cal: Math.round(met * kg() * min / 60) };
 }
@@ -852,7 +865,7 @@ function review() {
     body = say('Nice work! Here\'s what I\'ll add.') + '<div class="cact" style="margin-top:12px">' + lines.map((l) => '<div class="cactrow"><span>' + l[0] + '</span><b>' + esc(String(l[1])) + '</b></div>').join('') + '</div>' +
       '<p class="small muted" style="margin:8px 2px 0;line-height:1.45">Calories are an estimate from your weight' + (m.flow === 'treadmill' ? ', speed and incline' : '') + '.</p>';
   }
-  sheet('<div class="snaphead">' + G.thumbFor(m.name) + '<div><div class="eyebrow" style="font-size:10px">' + esc(m.name) + '</div><div class="small muted">All done</div></div></div>' + body +
+  sheet('<div class="snaphead">' + mthumb(m) + '<div><div class="eyebrow" style="font-size:10px">' + esc(m.name) + '</div><div class="small muted">All done</div></div></div>' + body +
     '<div class="row gap8" style="margin-top:16px"><button class="btn alt" style="flex:1" data-a="snap-back">Back</button><button class="btn" style="flex:2" data-a="snap-save">Add to my workout</button></div>');
   document.querySelectorAll('.snapset input').forEach((i) => i.addEventListener('input', () => { const r = F.rows[+i.dataset.i]; r[i.dataset.f] = Math.max(0, parseFloat(i.value) || 0); }));
 }
@@ -883,5 +896,77 @@ actions['snap-save'] = () => {
   const nm = m.name; F = null;
   closeSheet(); G.goWork();
   toast('Added ' + nm + '. Snap the next machine when you\'re ready.');
+};
+// ---- photos of your gym's machines ----
+async function savePhoto(m, blob, extra) {
+  try {
+    const fd = new FormData(); fd.append('name', m.name); fd.append('photo', blob, 'machine.jpg');
+    Object.keys(extra || {}).forEach((k) => fd.append(k, extra[k]));
+    const res = await fetch('/api/machine-photo', { method: 'POST', headers: { 'X-GymPulse': '1' }, body: fd, credentials: 'same-origin' });
+    const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error(j.error || 'Could not save the photo.');
+    m.photo = j.key + '?v=' + j.v; if (S.mph) S.mph[j.key] = j.v;
+    return j;
+  } catch (e) { toast(e.message); return null; }
+}
+function camera(cb) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment'); inp.style.display = 'none';
+  inp.onchange = async () => { const f = inp.files && inp.files[0]; inp.remove(); if (f) cb((await shrinkPhoto(f, 1200)).blob); };
+  document.body.appendChild(inp); inp.click();
+}
+function gymList() { return MACH.filter((m) => m.custom || (['bodyweight', 'hold'].indexOf(m.flow) < 0 && m.gear !== 'free weights' && m.gear !== 'bodyweight/mat' && ['stretch', 'foam-roll'].indexOf(m.slug) < 0)); }
+function paintGym() {
+  const list = gymList(), done = list.filter((m) => m.photo), todo = list.filter((m) => !m.photo);
+  G.setPage('<div class="head back">' + G.backBtn() + '<div class="grow"><h1 class="title" style="font-size:24px">Your gym\'s machines</h1><p class="sub">' + done.length + ' of ' + list.length + ' have a photo</p></div></div>' +
+    '<p class="small muted" style="line-height:1.5;margin:0 2px 4px">Walk around and take a photo of each machine. Everyone in your family will see your gym\'s machines when they pick one, and ' + who() + ' gets better at recognizing them.</p>' +
+    '<button class="btn block" data-a="gym-add" style="margin:12px 0 18px">' + I('plus') + ' Add a machine that\'s not listed</button>' +
+    (done.length ? '<div class="lbl" style="margin-bottom:8px">Done</div><div class="mgrid">' + done.map((m) => '<button class="mtile" data-a="gym-one" data-slug="' + m.slug + '">' + mthumb(m) + '<b>' + esc(m.name) + '</b></button>').join('') + '</div>' : '') +
+    (todo.length ? '<div class="lbl" style="margin:18px 0 8px">Still need a photo</div>' + todo.map((m) => '<button class="snapalt row2" data-a="gym-one" data-slug="' + m.slug + '">' + mthumb(m) + '<span><b>' + esc(m.name) + '</b><small>' + esc(m.muscles || m.category) + '</small></span><span class="gcam">' + I('camera') + '</span></button>').join('') : ''));
+}
+actions['gym-machines'] = async () => {
+  closeSheet();
+  try { await machines(true); } catch (e) { return fail(e); }
+  G.openPage(paintGym, 'me');
+};
+actions['gym-one'] = (el) => {
+  const m = MACH.find((x) => x.slug === el.dataset.slug); if (!m) return;
+  if (!m.photo) return camera(async (blob) => { toast('Saving…'); if (await savePhoto(m, blob)) { toast('Saved ' + m.name + '.'); paintGym(); } });
+  sheet('<div class="snapimg big" style="background-image:url(/api/machine-photo/' + m.photo + ')"></div><h2 class="title" style="font-size:22px;margin-bottom:14px">' + esc(m.name) + '</h2>' +
+    '<button class="btn block" data-a="gym-retake" data-slug="' + m.slug + '">' + I('camera') + ' Take a new photo</button>' +
+    '<button class="btn block" data-a="gym-del" data-slug="' + m.slug + '" style="margin-top:10px;background:#E5484D;color:#fff;border:0">' + (m.custom ? 'Remove this machine' : 'Remove the photo') + '</button>');
+};
+actions['gym-retake'] = (el) => { const m = MACH.find((x) => x.slug === el.dataset.slug); closeSheet(); camera(async (blob) => { if (await savePhoto(m, blob)) { toast('Updated.'); paintGym(); } }); };
+actions['gym-del'] = async (el) => {
+  const m = MACH.find((x) => x.slug === el.dataset.slug); if (!m || !confirm(m.custom ? 'Remove ' + m.name + '?' : 'Remove this photo?')) return;
+  try { await G.DEL('/api/machine-photo/' + m.photo.split('?')[0]); closeSheet(); await machines(true); paintGym(); toast('Removed.'); } catch (e) { fail(e); }
+};
+let NEW = { kind: 'sets' };
+const CATS = ['Lower Body', 'Chest & Arms', 'Upper Back', 'Mid Back', 'Shoulders', 'Arms', 'Core', 'Cardio', 'Other'];
+actions['gym-add'] = () => {
+  NEW = { kind: 'sets' };
+  sheet('<h2 class="title" style="font-size:24px">Add a machine</h2><p class="sub" style="margin-bottom:14px">Use the name on the machine, so everyone knows which one it is.</p>' +
+    '<div class="field"><label>Name</label><input id="gm-name" maxlength="60" placeholder="e.g. Hip Thrust Machine"></div>' +
+    '<div class="field"><label>How do you use it?</label><div class="seg"><button class="on" data-a="gm-kind" data-k="sets">Weights (sets &amp; reps)</button><button data-a="gm-kind" data-k="timed">Cardio (time)</button></div></div>' +
+    '<div class="field"><label>Body area</label><select id="gm-cat">' + CATS.map((c) => '<option>' + c + '</option>').join('') + '</select></div>' +
+    '<button class="btn block" data-a="gm-save">' + I('camera') + ' Take its photo</button>');
+};
+actions['gm-kind'] = (el) => { NEW.kind = el.dataset.k; document.querySelectorAll('[data-a=gm-kind]').forEach((b) => b.classList.toggle('on', b === el)); if (NEW.kind === 'timed') $('#gm-cat').value = 'Cardio'; };
+actions['gm-save'] = () => {
+  const name = ($('#gm-name').value || '').trim(); if (name.length < 3) return toast('Type the machine\'s name first.');
+  const cat = $('#gm-cat').value;
+  camera(async (blob) => {
+    toast('Saving…');
+    if (await savePhoto({ name }, blob, { kind: NEW.kind, category: cat })) { closeSheet(); await machines(true); paintGym(); toast('Added ' + name + '.'); }
+  });
+};
+// a way in from Settings
+const basePage2 = X.afterPage;
+X.afterPage = function (name) {
+  if (basePage2) basePage2(name);
+  if (name !== 'settings') return;
+  const host = $('#page .in'); if (!host || $('#gym-set')) return;
+  const d = document.createElement('div'); d.id = 'gym-set';
+  d.innerHTML = '<button class="snapalt row2" data-a="gym-machines" style="margin-bottom:12px"><span class="mth" style="display:grid;place-items:center">' + I('camera') + '</span><span><b>Your gym\'s machines</b><small>Take a photo of each machine so everyone can pick it</small></span></button>';
+  const ref = $('#coach-set'); if (ref) host.insertBefore(d, ref); else host.appendChild(d);
 };
 })();

@@ -490,7 +490,7 @@ def register(app, h):
     @app.before_request
     def small_json_only():
         # Only photo uploads may be big; everything else stays small.
-        if request.path.startswith("/api/") and request.path != "/api/photos" \
+        if request.path.startswith("/api/") and request.path not in ("/api/photos", "/api/machine-photo", "/api/coach/identify") \
                 and not re.match(r"^/api/recipes/\d+/photo$", request.path) \
                 and (request.content_length or 0) > 1024 * 1024:
             return err("That request is too large.", 413)
