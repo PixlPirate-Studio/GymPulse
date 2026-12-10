@@ -695,7 +695,7 @@ async function viewMe() {
   let h = '<div class="prof"><button class="me-av" data-a="avatar-sheet" aria-label="Change profile photo">' + (avImg(S.me.id) || esc(S.me.name[0].toUpperCase())) + '<span class="avcam">' + I('camera') + '</span></button><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div></div>';
   h += ext('tip', 'me');
   h += '<div class="qt stat ctr"><div class="c1"><span class="n">' + prog.streak + '</span><small>day streak</small></div><div class="c2"><span class="n">' + prog.week.workouts + '/' + (prog.workouts_per_week || 3) + '</span><small>this week</small></div><div class="c3"><span class="n">' + prog.total_sessions + '</span><small>sessions</small></div></div>';
-  h += '<div class="grp">' + row('chat', 'k3', 'Ask ' + esc((S.coach && S.coach.name) || 'Jim'), S.food === false ? 'Your AI coach for workouts and questions' : 'Your AI coach for workouts and food questions', 'coach') +
+  h += '<div class="grp">' + row('chat', 'k3', 'Ask ' + esc((S.coach && S.coach.name) || 'Max'), S.food === false ? 'Your AI coach for workouts and questions' : 'Your AI coach for workouts and food questions', 'coach') +
     row('progress', 'k3', 'Progress', 'Charts, calendar, photos, measurements and records', 'tab" data-t="progress') +
     row('body', 'k3', 'Body &amp; goals', S.food === false ? 'Height, weight and goal weight' : 'Height, weight goal and daily calories', 'tab" data-t="body') + '</div>';
   h += '<div class="grp">' + row('dumb', 'k3', 'My workouts', 'Rename, reorder, edit', 'routine') +

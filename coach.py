@@ -110,7 +110,7 @@ def register(app, h):
     def settings():
         s = {r["key"]: r["value"] for r in rows("SELECT key, value FROM app_settings WHERE key LIKE 'ollama_%'")}
         return {"url": (s.get("ollama_url") or DEFAULT_URL).rstrip("/"), "model": s.get("ollama_model") or DEFAULT_MODEL,
-                "on": s.get("ollama_on", "1") != "0", "name": s.get("ollama_name") or "Jim",
+                "on": s.get("ollama_on", "1") != "0", "name": (s.get("ollama_name") if s.get("ollama_name") not in (None, "", "Jim") else "Max"),
                 "vision": s.get("ollama_vision") or DEFAULT_VISION}
 
     # ---------------- what the coach knows about this person ----------------

@@ -64,7 +64,7 @@ def test_coach_flow(app):
     pat = add_user(c, "pat")
     assert pat.put("/api/admin/coach", json={"url": url}, headers=H).status_code == 403
     s = c.put("/api/admin/coach", json={"url": url, "model": "qwen2.5:7b"}, headers=H).get_json()
-    assert s["models"] == ["qwen2.5:7b"] and s["name"] == "Jim" and not s["error"]
+    assert s["models"] == ["qwen2.5:7b"] and s["name"] == "Max" and not s["error"]
 
     lines = chat(c, "hey Jim, put together a 30 min leg day workout that just uses the machines")
     assert lines[0] == {"t": "Sure! "}
@@ -74,7 +74,7 @@ def test_coach_flow(app):
     assert [e["name"] for e in a["exercises"]] == ["Treadmill Walk", "Seated Leg Press", "Hip Abductor (Outer Thigh)", "Made Up Machine"]
     assert a["exercises"][0]["kind"] == "timed" and a["exercises"][0]["seconds"] == 300
     sysmsg = SEEN["req"]["messages"][0]["content"]
-    assert "You are Jim" in sysmsg and "[machine, Lower Body]" in sysmsg and SEEN["req"]["tools"]
+    assert "You are Max" in sysmsg and "[machine, Lower Body]" in sysmsg and SEEN["req"]["tools"]
 
     r = c.post("/api/coach/action/%d" % done["id"], json={}, headers=H).get_json()
     assert r["plan"] == "30-Min Leg Machines"

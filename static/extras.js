@@ -545,19 +545,19 @@ actions['tpl-go'] = async (el) => {
 };
 })();
 
-// ---------------------------------------------------------------- AI coach ("Jim") running on your own server via Ollama
+// ---------------------------------------------------------------- AI coach ("Max") running on your own server via Ollama
 (function () {
 const G = window.GP; if (!G) return;
 const { S, actions, GET, PUT, POST, DEL, toast, fail, esc, I, sheet, closeSheet, todayStr, $, val } = G;
 const X = window.GPX;
-S.coach = S.coach || { name: 'Jim', on: true };
+S.coach = S.coach || { name: 'Max', on: true };
 const SUGGEST = ['Put together a 30 minute leg day using just the machines', 'What should I eat for dinner to hit my protein?',
   'I ate 2 eggs and toast for breakfast, log it', 'How do I use the Gravitron?', 'Make me a 3 day beginner plan'];
 let busy = false;
 
 async function loadCoach() { try { const r = await GET('/api/coach', { quiet: true }); S.coach = r; return r; } catch (e) { return null; } }
-X.coachEntry = () => (S.coach && S.coach.on === false) ? '' :
-  '<button class="coachbar" data-a="coach"><span class="cav">' + esc(((S.coach && S.coach.name) || 'Jim')[0]) + '</span><span class="grow"><b>Ask ' + esc((S.coach && S.coach.name) || 'Jim') + '</b><small>Your coach: build a workout' + (S.food === false ? '' : ', plan a meal') + ', answer a question</small></span>' + I('next') + '</button>';
+X.coachEntryOld = () => (S.coach && S.coach.on === false) ? '' :
+  '<button class="coachbar" data-a="coach"><span class="cav">' + esc(((S.coach && S.coach.name) || 'Max')[0]) + '</span><span class="grow"><b>Ask ' + esc((S.coach && S.coach.name) || 'Max') + '</b><small>Your coach: build a workout' + (S.food === false ? '' : ', plan a meal') + ', answer a question</small></span>' + I('next') + '</button>';
 
 const fmt = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^\s*[-*] (.+)$/gm, '• $1').replace(/\n/g, '<br>');
 function actionCard(m) {
@@ -577,12 +577,12 @@ function actionCard(m) {
 const bubble = (m) => '<div class="cmsg ' + (m.role === 'user' ? 'me' : 'bot') + '" id="cm-' + (m.id || 'x') + '"><div class="cb">' + fmt(m.content || '') + '</div>' + (m.role === 'assistant' ? actionCard(m) : '') + '</div>';
 
 function paint(r) {
-  const nm = esc(r.name || 'Jim');
+  const nm = esc(r.name || 'Max');
   G.setPage('<div class="head back"><button class="sq" data-a="close-page" aria-label="Back">' + I('back') + '</button><div class="grow"><h1 class="title" style="font-size:24px">Ask ' + nm + '</h1><p class="sub">Your coach, running on your own server</p></div>' +
     (r.messages.length ? '<button class="sq" data-a="coach-clear" aria-label="Start over">' + I('plus') + '</button>' : '') + '</div>' +
     (r.on === false ? '<div class="card muted">The coach is turned off. An admin can turn it on in Settings.</div>' :
     '<div id="clog" class="clog">' + (r.messages.length ? r.messages.map(bubble).join('') :
-      '<div class="cmsg bot"><div class="cb">Hi! I\'m ' + nm + '. I can build workouts from your gym\'s machines' + (S.food === false ? ' and answer your questions' : ', answer questions, and log food you tell me about') + '. Try one of these:</div></div>' +
+      '<img class="maxhero" src="/static/max.png" alt="">' + '<div class="cmsg bot"><div class="cb">Hi! I\'m ' + nm + '. I can build workouts from your gym\'s machines' + (S.food === false ? ' and answer your questions' : ', answer questions, and log food you tell me about') + '. Try one of these:</div></div>' +
       '<div class="csug">' + SUGGEST.filter((t) => S.food !== false || !/eat|log it/i.test(t)).map((t) => '<button data-a="coach-sug">' + esc(t) + '</button>').join('') + '</div>') + '</div>' +
     '<div class="cinput"><textarea id="cin" rows="1" placeholder="Ask ' + nm + ' anything…"></textarea><button class="btn" data-a="coach-send" aria-label="Send">' + I('next') + '</button></div>' +
     '<p class="small muted" style="text-align:center;margin-top:6px;font-size:11px">' + nm + ' can make mistakes. Check numbers, and ask a doctor about pain or health conditions.</p>'));
@@ -638,9 +638,9 @@ actions['coach-skip'] = async (el) => {
   try { await POST('/api/coach/action/' + el.dataset.id, { dismiss: true }); const m = (S.coach.messages || []).find((x) => x.id === +el.dataset.id); if (m) { m.action_state = 'dismissed'; const node = $('#cm-' + el.dataset.id); if (node) node.outerHTML = bubble(m); } } catch (e) { fail(e); }
 };
 
-// ask Jim from the Train tab's ready-made section
+// ask Max from the Train tab's ready-made section
 const baseTpl = X.templates;
-X.templates = () => (baseTpl ? baseTpl() : '') + '<button class="btn alt block" data-a="coach" style="margin:10px 0 4px">' + I('chat') + ' Ask ' + esc((S.coach && S.coach.name) || 'Jim') + ' to build one for you</button>';
+X.templates = () => (baseTpl ? baseTpl() : '') + '<button class="btn alt block" data-a="coach" style="margin:10px 0 4px">' + I('chat') + ' Ask ' + esc((S.coach && S.coach.name) || 'Max') + ' to build one for you</button>';
 
 // admin: where the AI runs
 const basePage = X.afterPage;
@@ -663,10 +663,21 @@ async function paintCoachSet() {
     '<button class="btn block" data-a="coach-save">Save</button></div>';
 }
 actions['coach-save'] = async () => {
-  try { await PUT('/api/admin/coach', { url: val('co-url'), model: val('co-model'), vision: val('co-vision').replace(/ \(not installed\)$/, ''), name: val('co-name'), on: $('#co-on').checked }); toast('Saved.'); await loadCoach(); paintCoachSet(); } catch (e) { fail(e); }
+  try { await PUT('/api/admin/coach', { url: val('co-url'), model: val('co-model'), vision: val('co-vision').replace(/ \(not installed\)$/, ''), name: val('co-name'), on: $('#co-on').checked }); toast('Saved.'); await loadCoach(); paintBubble(); paintCoachSet(); } catch (e) { fail(e); }
 };
 const baseBoot = X.boot;
-X.boot = () => { loadCoach(); return baseBoot ? baseBoot() : ''; };
+X.boot = () => { loadCoach().then(paintBubble); return baseBoot ? baseBoot() : ''; };
+// the floating Max bubble, bottom right on every screen
+function paintBubble() {
+  let b = document.getElementById('maxbtn');
+  if (!S.me || (S.coach && S.coach.on === false)) { if (b) b.remove(); return; }
+  if (!b) {
+    b = document.createElement('button'); b.id = 'maxbtn'; b.setAttribute('data-a', 'coach');
+    document.body.appendChild(b);
+  }
+  b.setAttribute('aria-label', 'Ask ' + ((S.coach && S.coach.name) || 'Max'));
+  b.innerHTML = '<img src="/static/max.png" alt="">';
+}
 })();
 
 // ---------------------------------------------------------------- snap a machine: photo -> which machine -> a few questions -> logged
@@ -674,7 +685,7 @@ X.boot = () => { loadCoach(); return baseBoot ? baseBoot() : ''; };
 const G = window.GP; if (!G) return;
 const { S, actions, GET, toast, fail, esc, I, sheet, closeSheet, todayStr, $ } = G;
 const X = window.GPX;
-const who = () => esc((S.coach && S.coach.name) || 'Jim');
+const who = () => esc((S.coach && S.coach.name) || 'Max');
 const kg = () => ((S.stats && +S.stats.weight_lb) || 170) * 0.4536;
 const r1 = (x) => Math.round(x * 10) / 10;
 let F = null, MACH = null;

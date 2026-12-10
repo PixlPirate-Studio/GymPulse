@@ -1050,7 +1050,7 @@ body.simple .adv{display:none!important}
 .coachbar b{display:block;font-family:'Archivo Black',sans-serif;text-transform:uppercase;font-weight:400;font-size:14px;letter-spacing:.3px}
 .coachbar small{display:block;font-size:12px;opacity:.8;margin-top:2px}
 .coachbar svg{width:18px;height:18px;opacity:.7}
-.cav{width:40px;height:40px;border-radius:50%;background:#F9E14C;color:#1C1C1E;display:grid;place-items:center;font-family:'Archivo Black',sans-serif;font-size:18px;flex:none}
+.cav{width:40px;height:40px;border-radius:50%;background:#F9E14C url(/static/max.png) center/cover no-repeat;color:transparent;overflow:hidden;display:grid;place-items:center;font-family:'Archivo Black',sans-serif;font-size:18px;flex:none}
 .clog{display:flex;flex-direction:column;gap:10px;min-height:40vh;max-height:calc(100vh - 290px);overflow-y:auto;padding:4px 2px 12px;-webkit-overflow-scrolling:touch}
 .cmsg{max-width:86%;display:flex;flex-direction:column}
 .cmsg.me{align-self:flex-end}.cmsg.bot{align-self:flex-start}
@@ -1116,3 +1116,11 @@ body.simple .adv{display:none!important}
 .snapcmp img{width:56px;height:56px;border-radius:12px;object-fit:cover}
 .snapimg.big{height:260px}
 body.nofood .qt:not(.stat){grid-template-columns:1fr 1fr}
+
+/* ---------- Max bubble ---------- */
+#maxbtn{position:fixed;right:16px;bottom:calc(86px + env(safe-area-inset-bottom));z-index:16;width:62px;height:62px;border-radius:50%;padding:0;border:3px solid #401063;background:#F9E14C;box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer;overflow:hidden;animation:maxin .35s ease-out}
+#maxbtn img{width:100%;height:100%;display:block}
+#maxbtn:active{transform:scale(.94)}
+body:has(#sheet) #maxbtn,body:has(#clog) #maxbtn,body:has(#nav[hidden]) #maxbtn{display:none}
+@keyframes maxin{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
+.maxhero{width:96px;height:96px;border-radius:50%;align-self:center;margin:4px 0 6px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
