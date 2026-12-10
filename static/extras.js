@@ -697,7 +697,7 @@ const photoTop = () => F && F.url ? '<div class="snapimg" style="background-imag
 
 actions.snap = () => {
   const inp = document.createElement('input');
-  inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment'); inp.style.display = 'none';
+  inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none';
   inp.onchange = () => { const f = inp.files && inp.files[0]; inp.remove(); if (f) look(f); };
   document.body.appendChild(inp); inp.click();
 };
@@ -910,7 +910,7 @@ async function savePhoto(m, blob, extra) {
 }
 function camera(cb) {
   const inp = document.createElement('input');
-  inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment'); inp.style.display = 'none';
+  inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none';
   inp.onchange = async () => { const f = inp.files && inp.files[0]; inp.remove(); if (f) cb((await shrinkPhoto(f, 1200)).blob); };
   document.body.appendChild(inp); inp.click();
 }
