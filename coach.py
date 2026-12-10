@@ -32,6 +32,32 @@ MIGRATIONS = ()
 
 DEFAULT_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
+DEFAULT_VISION = os.environ.get("OLLAMA_VISION_MODEL", "qwen2.5vl:7b")
+
+# How the "snap a machine" questions go for each library card.
+FLOWS = {
+    "treadmill": ("treadmill", "treadmill-jog", "incline-walk"),
+    "bike": ("bike", "recumbent-bike"),
+    "elliptical": ("elliptical", "arc-trainer"),
+    "stairs": ("stair-climber",),
+    "rower": ("rowing",),
+    "recovery": ("stretch", "foam-roll", "hydromassage"),
+    "hold": ("plank", "side-plank"),
+    "bodyweight": ("pushup", "lunge", "glute-bridge", "crunch", "step-up", "captains-chair", "ball-crunch", "dead-bug",
+                   "band-pull-apart", "goblet-squat", "back-extension", "calf-raise"),
+}
+
+
+def flow_for(slug):
+    for k, v in FLOWS.items():
+        if slug in v:
+            return k
+    return "strength"
+
+
+def card_out(r):
+    return {"slug": r[0], "name": r[1], "category": r[2], "kind": r[3], "sets": r[4] or 3, "reps": r[5] or "10-12",
+            "rest": r[6] or 75, "muscles": r[8], "flow": flow_for(r[0])}
 MEALS = ("breakfast", "lunch", "dinner", "snacks")
 
 TOOLS = [
@@ -73,7 +99,8 @@ def register(app, h):
     def settings():
         s = {r["key"]: r["value"] for r in rows("SELECT key, value FROM app_settings WHERE key LIKE 'ollama_%'")}
         return {"url": (s.get("ollama_url") or DEFAULT_URL).rstrip("/"), "model": s.get("ollama_model") or DEFAULT_MODEL,
-                "on": s.get("ollama_on", "1") != "0", "name": s.get("ollama_name") or "Jim"}
+                "on": s.get("ollama_on", "1") != "0", "name": s.get("ollama_name") or "Jim",
+                "vision": s.get("ollama_vision") or DEFAULT_VISION}
 
     # ---------------- what the coach knows about this person ----------------
     def context_for(uid):
@@ -313,6 +340,69 @@ def register(app, h):
         db().commit()
         return jsonify({"ok": True})
 
+    # ---------------- snap a machine: which one is in this photo? ----------------
+    SEE = "\n".join("- %s (%s; works %s)" % (r[1], gear(r), (r[8] or "").lower()) for r in guide.G)
+    SEE_PROMPT = (
+        "You look at a photo taken inside a gym (usually Planet Fitness) and say which exercise machine or equipment it shows. "
+        "Gym machines often have a sticker or placard with the machine's name printed on it: read it if you can see it. "
+        "Pick from this list, using the exact names:\n%s\n"
+        "Reply with JSON only, like {\"best\": \"exact name from the list\", \"others\": [\"next most likely\", \"another\"], "
+        "\"seen\": \"a few words about what you see\"}. If nothing on the list fits, put a short plain name for the machine in best."
+    ) % SEE
+
+    @app.post("/api/coach/identify")
+    @login_required()
+    def api_coach_identify():
+        cfg = settings()
+        if not cfg["on"]:
+            return err("The coach is turned off. An admin can turn it on in Settings.")
+        f = request.files.get("photo")
+        if not f:
+            return err("No photo came through. Try again.")
+        raw = f.read()
+        if not raw or len(raw) > 8 * 1024 * 1024:
+            return err("That photo is too big. Try again.")
+        import base64
+        payload = {"model": cfg["vision"] or cfg["model"], "stream": False, "format": "json", "keep_alive": "15m",
+                   "options": {"temperature": 0.1},
+                   "messages": [{"role": "system", "content": SEE_PROMPT},
+                                {"role": "user", "content": "Which machine is this?", "images": [base64.b64encode(raw).decode("ascii")]}]}
+        try:
+            out = _post(cfg["url"] + "/api/chat", payload, timeout=180)
+        except urllib.error.HTTPError as e:
+            msg = e.read().decode("utf-8", "replace")[:300]
+            if "not found" in msg:
+                return err("The photo model isn't installed yet. An admin can add it: in the Ollama console run "
+                           "ollama pull %s" % (cfg["vision"] or cfg["model"]), 503)
+            if "image" in msg or "vision" in msg:
+                return err("The model %s can't look at photos. Pick a photo model in Settings." % (cfg["vision"] or cfg["model"]), 503)
+            return err("Couldn't read the photo: %s" % msg[:120], 502)
+        except Exception as e:
+            return err("Can't reach %s right now (%s). Pick the machine from the list instead." %
+                       (cfg["name"], str(getattr(e, "reason", e))[:80]), 503)
+        content = ((out or {}).get("message") or {}).get("content") or ""
+        try:
+            ans = json.loads(content[content.find("{"): content.rfind("}") + 1])
+        except ValueError:
+            ans = {"best": content.strip()[:60]}
+        names = [ans.get("best")] + list(ans.get("others") or [])[:3]
+        cands, guess = [], None
+        for nm in names:
+            nm = text(nm, 60) if isinstance(nm, str) else ""
+            if not nm:
+                continue
+            r = guide.find_by_name(nm)
+            if r and all(c["slug"] != r[0] for c in cands):
+                cands.append(card_out(r))
+            elif not r and guess is None and not cands:
+                guess = nm
+        return jsonify({"candidates": cands, "guess": guess, "seen": text(ans.get("seen"), 120) or ""})
+
+    @app.get("/api/coach/machines")
+    @login_required()
+    def api_coach_machines():
+        return jsonify({"machines": [card_out(r) for r in guide.G]})
+
     # ---------------- admin: where the AI lives ----------------
     @app.get("/api/admin/coach")
     @login_required(admin=True)
@@ -340,6 +430,8 @@ def register(app, h):
             db().execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES('ollama_model',?)", (text(b.get("model"), 80).strip(),))
         if "name" in b:
             db().execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES('ollama_name',?)", (text(b.get("name"), 20).strip() or "Jim",))
+        if "vision" in b:
+            db().execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES('ollama_vision',?)", (text(b.get("vision"), 80).strip(),))
         if "on" in b:
             db().execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES('ollama_on',?)", ("1" if b.get("on") else "0",))
         db().commit()

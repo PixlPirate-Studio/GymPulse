@@ -23,6 +23,13 @@ class FakeOllama(BaseHTTPRequestHandler):
         req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         SEEN["req"] = req
         self.send_response(200); self.end_headers()
+        if req["messages"][-1].get("images"):
+            SEEN["vision"] = req
+            ans = {"best": "leg extension machine", "others": ["Seated Leg Curl", "Leg Extension", "Space Laser"], "seen": "a seated machine with a shin pad"}
+            if b"tread" in __import__("base64").b64decode(req["messages"][-1]["images"][0]):
+                ans = {"best": "Treadmill", "others": []}
+            self.wfile.write(json.dumps({"message": {"role": "assistant", "content": json.dumps(ans)}, "done": True}).encode())
+            return
         last = req["messages"][-1]["content"].lower()
         lines = [{"message": {"role": "assistant", "content": "Sure! "}, "done": False}]
         if "leg day" in last:
@@ -92,3 +99,23 @@ def test_coach_unreachable(app):
     c.put("/api/admin/coach", json={"url": "http://127.0.0.1:1"}, headers=H)
     lines = chat(c, "hi")
     assert "error" in lines[-1] and "reach" in lines[-1]["error"]
+
+
+def test_snap_machine(app):
+    import io
+    url = start()
+    c = client(app); setup_admin(c)
+    c.put("/api/admin/coach", json={"url": url, "vision": "qwen2.5vl:7b"}, headers=H)
+    assert c.get("/api/admin/coach", headers=H).get_json()["vision"] == "qwen2.5vl:7b"
+    r = c.post("/api/coach/identify", data={"photo": (io.BytesIO(b"jpegbytes"), "m.jpg")}, headers=H, content_type="multipart/form-data").get_json()
+    assert [x["name"] for x in r["candidates"]] == ["Leg Extension", "Seated Leg Curl"]
+    assert r["candidates"][0]["flow"] == "strength" and r["seen"]
+    assert SEEN["vision"]["model"] == "qwen2.5vl:7b" and SEEN["vision"]["format"] == "json"
+    r = c.post("/api/coach/identify", data={"photo": (io.BytesIO(b"treadmill"), "m.jpg")}, headers=H, content_type="multipart/form-data").get_json()
+    assert r["candidates"][0]["flow"] == "treadmill"
+    assert c.post("/api/coach/identify", data={}, headers=H, content_type="multipart/form-data").status_code == 400
+    ms = c.get("/api/coach/machines", headers=H).get_json()["machines"]
+    assert any(m["flow"] == "rower" for m in ms) and any(m["flow"] == "bodyweight" for m in ms)
+    c.put("/api/admin/coach", json={"url": "http://127.0.0.1:9"}, headers=H)
+    r = c.post("/api/coach/identify", data={"photo": (io.BytesIO(b"x"), "m.jpg")}, headers=H, content_type="multipart/form-data")
+    assert r.status_code == 503 and "list" in r.get_json()["error"]

@@ -419,7 +419,7 @@ async function fetchLast() {
 const exSecs = (e) => ({ secs: e.seconds || (e.kind === 'timed' ? 300 : 75), note: e.note || '', cat: e.category || '' });
 const exSub = (e) => e.kind === 'timed' ? mmss(e.seconds) + ' timer' : e.sets_total + ' sets' + (e.reps ? ' of ' + esc(e.reps) + ' reps' : '') + ' · rest ' + mmss(e.seconds);
 const exPencil = (mode, id) => '<button class="sq" style="width:40px;height:40px" data-a="ex-edit" data-m="' + mode + '" data-id="' + id + '" aria-label="Edit exercise">' + I('edit') + '</button>';
-const addButtons = (mode) => '<button class="btn dashed block" data-a="ex-add" data-m="' + mode + '">' + I('plus') + ' Add custom machine / timer</button><div style="height:8px"></div><button class="btn dashed block" data-a="quick-timer" style="min-height:48px">' + I('clock') + ' Quick countdown timer</button>';
+const addButtons = (mode) => (mode === 'session' ? '<button class="btn block snapbig" data-a="snap">' + I('camera') + ' Snap the next machine</button><div style="height:10px"></div>' : '') + '<button class="btn dashed block" data-a="ex-add" data-m="' + mode + '">' + I('plus') + ' Add custom machine / timer</button><div style="height:8px"></div><button class="btn dashed block" data-a="quick-timer" style="min-height:48px">' + I('clock') + ' Quick countdown timer</button>';
 const planChips = () => '<div class="chips" style="flex-wrap:wrap;overflow:visible">' + S.plans.map((p) => '<button data-a="plan-pick" data-p="' + esc(p) + '" class="' + (p === S.plan ? 'on' : '') + '">' + esc(p) + '</button>').join('') + '<button data-a="plan-new">+ New workout</button></div>';
 const dow = (d) => ((d || new Date()).getDay() + 6) % 7;   // Monday = 0
 const todayPlan = () => (S.schedule || {})[String(dow())] || null;
@@ -524,7 +524,7 @@ async function renderToday(mode, loaded) {
       '<button class="c3" data-a="quick-timer">' + I('clock') + '<span><b>Timer</b><small>Countdown</small></span></button></div>';
     if (s) h += '<button class="btn block big" data-a="tab" data-t="train">' + IF(PLAY) + 'Back to my workout</button>';
     else if (!restDay) h += list.length ? '<button class="btn block big" data-a="start-workout">' + IF(PLAY) + 'Start workout</button>' : '<button class="btn block big" data-a="tab" data-t="train">Plan my workout</button>';
-    h += '<button class="btn block qwbtn" data-a="quick-workout">' + I('bolt') + 'Quick workout</button><p class="small muted" style="text-align:center;margin:6px 0 14px">Did something on your own, like a walk on the treadmill? Log it here.</p>';
+    h += '<div class="qwrow"><button class="btn qwbtn" data-a="snap">' + I('camera') + 'Snap a machine</button><button class="btn qwbtn" data-a="quick-workout">' + I('bolt') + 'Quick workout</button></div><p class="small muted" style="text-align:center;margin:6px 0 14px">Take a photo of a machine and answer a couple of questions, or log a walk or class you did on your own.</p>';
     h += ext('recapCard');
     setApp(h); ensureTick(); return;
   }
@@ -668,7 +668,7 @@ async function viewTrain() {
   h += '<p class="small muted" style="font-size:12px;line-height:1.5;margin:0 4px 14px">Tap any move to see an animated how-to. Times are estimates, and sets and rests are simple beginner picks, not medical advice. Start light and stop if anything hurts.</p>';
   h += '<button class="btn block big" data-a="train-go"' + (S.session ? ' disabled' : '') + '>' + IF(PLAY) + 'Start ' + t.minutes + ' min workout</button>';
   h += '<button class="btn alt block" data-a="train-build" style="margin-top:10px;min-height:48px;font-size:15px">Just save it as my workout</button>';
-  h += '<div class="lbl" style="margin:26px 0 10px">Quick start</div><button class="qs" data-a="start-empty"' + (S.session ? ' disabled' : '') + '>' + I('plus') + ' Start an empty workout</button>';
+  h += '<div class="lbl" style="margin:26px 0 10px">Quick start</div><button class="qs snapqs" data-a="snap">' + I('camera') + ' Snap a machine as you go</button><div style="height:10px"></div><button class="qs" data-a="start-empty"' + (S.session ? ' disabled' : '') + '>' + I('plus') + ' Start an empty workout</button>';
   h += ext('templates');
   h += '<div class="row between" style="margin:22px 0 10px"><div class="lbl" style="margin:0">My routines (' + S.plans.length + ')</div><button class="btn alt sm" data-a="plan-new">' + I('plus') + ' New routine</button></div>';
   try { S.folders = (await GET('/api/plan-folders', { quiet: true })).folders || {}; } catch (e) { S.folders = S.folders || {}; }
@@ -1582,7 +1582,7 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
-window.GP = { goWork, setPlan, gramsOf, fmtWeight, avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
+window.GP = { goWork, bindDoc, uid8, nrm, setPlan, gramsOf, fmtWeight, avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
 (function () {

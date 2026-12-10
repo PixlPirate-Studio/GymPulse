@@ -658,12 +658,230 @@ async function paintCoachSet() {
     '<div class="field"><label>Ollama address</label><input id="co-url" autocapitalize="none" value="' + esc(c.url) + '" placeholder="http://192.168.1.10:11434"></div>' +
     '<div class="two"><div class="field"><label>Model</label>' + (c.models.length ? '<select id="co-model">' + c.models.map((m) => '<option' + (m === c.model ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select>' : '<input id="co-model" autocapitalize="none" value="' + esc(c.model) + '">') + '</div>' +
     '<div class="field"><label>Coach name</label><input id="co-name" value="' + esc(c.name) + '"></div></div>' +
+    '<div class="field"><label>Photo model (for Snap a machine)</label>' + (c.models.length ? '<select id="co-vision">' + (c.models.indexOf(c.vision) < 0 ? '<option selected>' + esc(c.vision) + ' (not installed)</option>' : '') + c.models.map((m) => '<option' + (m === c.vision ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select>' : '<input id="co-vision" autocapitalize="none" value="' + esc(c.vision) + '">') + '</div>' +
     '<label class="check" style="margin-bottom:12px"><input type="checkbox" id="co-on"' + (c.on ? ' checked' : '') + '> <span>Coach is on for everyone</span></label>' +
     '<button class="btn block" data-a="coach-save">Save</button></div>';
 }
 actions['coach-save'] = async () => {
-  try { await PUT('/api/admin/coach', { url: val('co-url'), model: val('co-model'), name: val('co-name'), on: $('#co-on').checked }); toast('Saved.'); await loadCoach(); paintCoachSet(); } catch (e) { fail(e); }
+  try { await PUT('/api/admin/coach', { url: val('co-url'), model: val('co-model'), vision: val('co-vision').replace(/ \(not installed\)$/, ''), name: val('co-name'), on: $('#co-on').checked }); toast('Saved.'); await loadCoach(); paintCoachSet(); } catch (e) { fail(e); }
 };
 const baseBoot = X.boot;
 X.boot = () => { loadCoach(); return baseBoot ? baseBoot() : ''; };
+})();
+
+// ---------------------------------------------------------------- snap a machine: photo -> which machine -> a few questions -> logged
+(function () {
+const G = window.GP; if (!G) return;
+const { S, actions, GET, toast, fail, esc, I, sheet, closeSheet, todayStr, $ } = G;
+const who = () => esc((S.coach && S.coach.name) || 'Jim');
+const kg = () => ((S.stats && +S.stats.weight_lb) || 170) * 0.4536;
+const r1 = (x) => Math.round(x * 10) / 10;
+let F = null, MACH = null;
+
+function shrinkPhoto(file, max) {
+  return new Promise((res) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      const sc = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+      cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      cv.toBlob((b) => res({ blob: b || file, url }), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => res({ blob: file, url });
+    img.src = url;
+  });
+}
+const say = (html) => '<div class="snapq"><span class="cav">' + who()[0] + '</span><div class="cb">' + html + '</div></div>';
+const photoTop = () => F && F.url ? '<div class="snapimg" style="background-image:url(' + F.url + ')"></div>' : '';
+
+actions.snap = () => {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment'); inp.style.display = 'none';
+  inp.onchange = () => { const f = inp.files && inp.files[0]; inp.remove(); if (f) look(f); };
+  document.body.appendChild(inp); inp.click();
+};
+async function look(file) {
+  const p = await shrinkPhoto(file, 1024);
+  F = { url: p.url };
+  sheet(photoTop() + say(who() + ' is looking at your photo <span class="typing"><i></i><i></i><i></i></span>') + '<p class="small muted" style="text-align:center;margin-top:10px">The first photo can take a little while.</p>');
+  try {
+    const fd = new FormData(); fd.append('photo', p.blob, 'machine.jpg');
+    const res = await fetch('/api/coach/identify', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-GymPulse': '1' } });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Something went wrong.');
+    F.cands = j.candidates || []; F.guess = j.guess; F.seen = j.seen;
+    paintConfirm();
+  } catch (e) {
+    sheet(photoTop() + say(esc(e.message)) + '<button class="btn block" data-a="snap-list" style="margin-top:14px">Pick the machine from the list</button><button class="btn alt block" data-a="snap" style="margin-top:10px">Try another photo</button>');
+  }
+}
+function paintConfirm() {
+  const c = F.cands;
+  if (!c.length) {
+    return sheet(photoTop() + say('I couldn\'t match that one' + (F.guess ? ' (it looks like ' + esc(F.guess) + ')' : '') + '. Which machine is it?') +
+      '<button class="btn block" data-a="snap-list" style="margin-top:14px">Pick from the list</button><button class="btn alt block" data-a="snap" style="margin-top:10px">Try another photo</button>');
+  }
+  sheet(photoTop() + say('Looks like the <b>' + esc(c[0].name) + '</b>. Is that right?') +
+    '<div class="row gap8" style="margin-top:14px"><button class="btn" style="flex:2" data-a="snap-pick" data-i="0">Yes, that\'s it</button><button class="btn alt" style="flex:1" data-a="snap-list">No</button></div>' +
+    (c.length > 1 ? '<div class="lbl" style="margin:18px 0 8px">Or is it…</div>' + c.slice(1).map((m, i) => '<button class="snapalt" data-a="snap-pick" data-i="' + (i + 1) + '"><b>' + esc(m.name) + '</b><small>' + esc(m.muscles || m.category) + '</small></button>').join('') : ''));
+}
+actions['snap-list'] = async () => {
+  if (!MACH) { try { MACH = (await GET('/api/coach/machines')).machines; } catch (e) { return fail(e); } }
+  sheet('<h2 class="title" style="font-size:24px;margin-bottom:12px">Which machine?</h2><div class="field"><input id="snap-q" placeholder="Search, like leg press or bike" autocomplete="off"></div><div id="snap-ml"></div>');
+  const draw = () => {
+    const q = G.nrm($('#snap-q').value), list = MACH.filter((m) => !q || G.nrm(m.name + ' ' + m.muscles + ' ' + m.category).indexOf(q) >= 0);
+    $('#snap-ml').innerHTML = list.map((m) => '<button class="snapalt" data-a="snap-pick" data-slug="' + m.slug + '"><b>' + esc(m.name) + '</b><small>' + esc(m.muscles || m.category) + '</small></button>').join('') || '<p class="small muted">Nothing matches. Try another word.</p>';
+  };
+  $('#snap-q').addEventListener('input', draw); draw();
+};
+actions['snap-pick'] = (el) => {
+  const m = el.dataset.slug ? MACH.find((x) => x.slug === el.dataset.slug) : F.cands[+el.dataset.i];
+  if (!m) return;
+  F = Object.assign(F || {}, { m, a: {}, step: 0, steps: stepsFor(m) });
+  F.a = defaults(m);
+  if (m.flow === 'strength' || m.flow === 'bodyweight') loadLast(m);
+  ask();
+};
+
+// ---- the questions ----
+const CARDIO = ['treadmill', 'bike', 'elliptical', 'stairs', 'rower', 'recovery', 'hold'];
+function stepsFor(m) {
+  return ({ strength: ['weight', 'reps', 'sets'], bodyweight: ['reps', 'sets'], hold: ['secs', 'times'],
+    treadmill: ['min', 'miles', 'speed', 'incline'], bike: ['min', 'level', 'miles'], elliptical: ['min', 'level'],
+    stairs: ['min', 'level'], rower: ['min', 'meters'], recovery: ['min'] }[m.flow] || ['weight', 'reps', 'sets']).concat(['review']);
+}
+function defaults(m) {
+  const reps = parseInt(String(m.reps).split('-').pop(), 10) || 10;
+  return { reps: m.flow === 'strength' || m.flow === 'bodyweight' ? Math.min(reps, 12) : 0, sets: +m.sets || 3, incline: 0 };
+}
+async function loadLast(m) {
+  try { const r = await GET('/api/exercise-history?name=' + encodeURIComponent(m.name), { quiet: true }); if (F && F.m === m && r.last) { F.last = r.last; if (F.steps[F.step] === 'weight' && !F.typed) ask(); } } catch (e) {}
+}
+function Q(k) {
+  const m = F.m, last = F.last && F.last.sets && F.last.sets.length ? F.last.sets[F.last.sets.length - 1] : null;
+  const jog = m.slug === 'treadmill-jog';
+  const did = { treadmill: jog ? 'go' : 'walk', bike: 'ride', elliptical: 'go', stairs: 'climb', rower: 'row', recovery: 'do it' }[m.flow] || 'go';
+  return ({
+    weight: { q: 'What weight did you use?', unit: 'lb', step: 5, mode: 'decimal', chips: last && last.weight_lb ? [last.weight_lb, last.weight_lb + 5, last.weight_lb + 10] : [10, 20, 30, 40, 50, 60],
+      hint: (last && last.weight_lb ? 'Last time you did ' + last.weight_lb + ' lb. ' : '') + (/assist/i.test(m.name) ? 'On this machine, more weight means more help.' : 'It\'s the number where the pin is in the weight stack.') },
+    reps: { q: 'How many reps did you do each set?', unit: 'reps', step: 1, mode: 'numeric', chips: [8, 10, 12, 15], hint: 'One rep is one full push or pull and back.' },
+    sets: { q: 'How many sets did you do?', unit: 'sets', step: 1, mode: 'numeric', chips: [1, 2, 3, 4], hint: 'A set is one round of reps before you rest. You can change each set on the next screen.' },
+    secs: { q: 'How many seconds did you hold it?', unit: 'sec', step: 5, mode: 'numeric', chips: [20, 30, 45, 60] },
+    times: { q: 'How many times did you do it?', unit: 'times', step: 1, mode: 'numeric', chips: [1, 2, 3] },
+    min: { q: 'How long did you ' + did + '?', unit: 'min', step: 1, mode: 'decimal', chips: m.flow === 'recovery' ? [5, 10, 15] : [10, 15, 20, 30, 45], hint: m.flow === 'recovery' ? '' : 'The screen shows Time.' },
+    miles: { q: 'How far did you go?', unit: 'mi', step: 0.1, mode: 'decimal', chips: [0.5, 1, 1.5, 2, 3], skip: true, hint: 'The screen shows Distance. Skip if you\'re not sure.' },
+    speed: { q: 'What speed were you going?', unit: 'mph', step: 0.1, mode: 'decimal', chips: jog ? [4.5, 5, 5.5, 6] : [2.5, 3, 3.5, 4], skip: true, hint: 'The screen shows Speed in mph.' },
+    incline: { q: 'What incline was it on?', unit: '%', step: 0.5, mode: 'decimal', chips: [0, 3, 5, 8, 12, 15], hint: 'Flat is 0. Doing the 12-3-30? That\'s incline 12 at 3 mph for 30 minutes.' },
+    level: { q: 'What level was it on?', unit: 'level', step: 1, mode: 'numeric', chips: [2, 4, 6, 8, 10], skip: true, hint: 'The resistance number on the screen. Skip if you\'re not sure.' },
+    meters: { q: 'How far did you row?', unit: 'meters', step: 50, mode: 'numeric', chips: [500, 1000, 2000], skip: true, hint: 'The screen shows meters. Skip if you\'re not sure.' },
+  })[k];
+}
+function ask() {
+  const k = F.steps[F.step];
+  if (k === 'speed' && F.a.miles > 0 && F.a.min > 0) { F.step++; return ask(); }   // worked out from distance and time
+  if (k === 'review') return review();
+  const q = Q(k), v = F.a[k];
+  const n = F.steps.filter((x) => x !== 'review').length, at = F.steps.indexOf(k) + 1;
+  sheet('<div class="snaphead">' + G.thumbFor(F.m.name) + '<div><div class="eyebrow" style="font-size:10px">' + esc(F.m.name) + '</div><div class="small muted">Question ' + at + ' of ' + n + '</div></div></div>' +
+    say(q.q) +
+    '<div class="snapin"><button class="stp" data-a="snap-step" data-d="-' + q.step + '" aria-label="Less">−</button><input id="snap-v" class="inputmono" type="number" inputmode="' + q.mode + '" step="' + q.step + '" min="0" value="' + (v === undefined || v === null || (v === 0 && q.skip) ? '' : v) + '" placeholder="0"><span class="u">' + q.unit + '</span><button class="stp" data-a="snap-step" data-d="' + q.step + '" aria-label="More">+</button></div>' +
+    '<div class="snapchips">' + q.chips.map((c) => '<button data-a="snap-chip" data-v="' + c + '">' + c + (q.unit === '%' ? '%' : '') + '</button>').join('') + (k === 'weight' ? '<button data-a="snap-chip" data-v="0">No weight</button>' : '') + '</div>' +
+    (q.hint ? '<p class="small muted" style="line-height:1.45;margin:10px 2px 0">' + esc(q.hint) + '</p>' : '') +
+    '<div class="row gap8" style="margin-top:16px">' + (F.step > 0 ? '<button class="btn alt" style="flex:1" data-a="snap-back">Back</button>' : '') +
+    (q.skip ? '<button class="btn alt" style="flex:1" data-a="snap-skip">Skip</button>' : '') + '<button class="btn" style="flex:2" data-a="snap-next">Next</button></div>');
+  const i = $('#snap-v'); if (i) { i.addEventListener('input', () => { F.typed = true; }); i.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); actions['snap-next'](); } }); }
+}
+actions['snap-step'] = (el) => { const i = $('#snap-v'); const v = Math.max(0, (parseFloat(i.value) || 0) + parseFloat(el.dataset.d)); i.value = r1(v); F.typed = true; };
+actions['snap-chip'] = (el) => { $('#snap-v').value = el.dataset.v; F.typed = true; actions['snap-next'](); };
+actions['snap-back'] = () => { do { F.step = Math.max(0, F.step - 1); } while (F.step > 0 && F.steps[F.step] === 'speed' && F.a.miles > 0 && F.a.min > 0); F.typed = false; ask(); };
+actions['snap-skip'] = () => { F.a[F.steps[F.step]] = 0; F.step++; F.typed = false; ask(); };
+actions['snap-next'] = () => {
+  const k = F.steps[F.step], q = Q(k), raw = $('#snap-v').value.trim(), v = parseFloat(raw);
+  if (raw === '' || isNaN(v)) { if (q.skip) return actions['snap-skip'](); if (k === 'incline') F.a[k] = 0; else return toast('Type a number, or tap one of the buttons.'); }
+  else {
+    if (v < 0) return toast('That number can\'t be below zero.');
+    const max = { weight: 1000, reps: 100, sets: 15, secs: 600, times: 20, min: 300, miles: 30, speed: 15, incline: 20, level: 30, meters: 20000 }[k];
+    if (v > max) return toast('That looks too high. Check the number.');
+    if ((k === 'reps' || k === 'sets' || k === 'min' || k === 'secs' || k === 'times') && v === 0) return toast('It has to be more than 0.');
+    F.a[k] = v;
+  }
+  if (k === 'sets' || k === 'reps' || k === 'weight') F.rows = null;
+  F.step++; F.typed = false; ask();
+};
+
+// ---- the math ----
+function cardio() {
+  const a = F.a, m = F.m, min = a.min || (a.secs ? a.secs * (a.times || 1) / 60 : 0);
+  let miles = a.miles || 0, mph = a.speed || 0;
+  if (m.flow === 'treadmill') {
+    if (miles && min && !mph) mph = miles / (min / 60);
+    else if (mph && min && !miles) miles = mph * min / 60;
+  }
+  let met;
+  if (m.flow === 'treadmill') {
+    const s = (mph || (m.slug === 'treadmill-jog' ? 5 : 3)) * 26.82, gr = (a.incline || 0) / 100;      // ACSM walking / running equations
+    met = ((mph || 0) >= 4.5 || (!mph && m.slug === 'treadmill-jog') ? 0.2 * s + 0.9 * s * gr + 3.5 : 0.1 * s + 1.8 * s * gr + 3.5) / 3.5;
+  } else if (m.flow === 'bike') met = a.level ? Math.min(10, 3 + a.level * 0.4) : (m.slug === 'recumbent-bike' ? 5 : 6);
+  else if (m.flow === 'elliptical') met = a.level ? Math.min(9, 4 + a.level * 0.3) : 5;
+  else if (m.flow === 'stairs') met = a.level ? Math.min(12, 6 + a.level * 0.35) : 9;
+  else if (m.flow === 'rower') { const pace = a.meters && min ? a.meters / min : 0; met = !pace ? 7 : pace < 100 ? 4.8 : pace < 150 ? 7 : 8.5; }
+  else if (m.flow === 'hold') met = 3.8;
+  else met = m.slug === 'hydromassage' ? 1.2 : 2.3;
+  return { min, miles, mph, cal: Math.round(met * kg() * min / 60) };
+}
+function setRows() {
+  if (!F.rows) F.rows = Array.from({ length: Math.max(1, Math.round(F.a.sets || 1)) }, () => ({ w: F.a.weight || 0, r: Math.round(F.a.reps || 0) }));
+  return F.rows;
+}
+function review() {
+  const m = F.m;
+  let body;
+  if (CARDIO.indexOf(m.flow) < 0) {
+    const rows = setRows(), bw = m.flow === 'bodyweight';
+    body = say('Got it! Here\'s what I\'ll add. Change any set that was different.') +
+      '<div class="snapsets">' + rows.map((r, i) => '<div class="snapset"><span class="n">Set ' + (i + 1) + '</span>' +
+        (bw ? '' : '<input class="inputmono" type="number" inputmode="decimal" data-i="' + i + '" data-f="w" value="' + r.w + '"><span class="u">lb</span><span class="x">×</span>') +
+        '<input class="inputmono" type="number" inputmode="numeric" data-i="' + i + '" data-f="r" value="' + r.r + '"><span class="u">reps</span>' +
+        (rows.length > 1 ? '<button class="sq" data-a="snap-rmset" data-i="' + i + '" aria-label="Remove set">×</button>' : '') + '</div>').join('') + '</div>' +
+      '<button class="btn alt sm" data-a="snap-addset" style="margin-top:8px">' + I('plus') + ' Add a set</button>';
+  } else {
+    const c = cardio(), a = F.a;
+    const lines = [['Time', r1(c.min) + ' min'], c.miles ? ['Distance', r1(c.miles * 10) / 10 + ' mi'] : null, c.mph ? ['Speed', r1(c.mph) + ' mph'] : null,
+      m.flow === 'treadmill' ? ['Incline', (a.incline || 0) + '%'] : null, a.level ? ['Level', a.level] : null, a.meters ? ['Distance', a.meters + ' m'] : null,
+      a.secs ? ['Holds', (a.times || 1) + ' × ' + a.secs + ' sec'] : null, ['Calories burned', 'about ' + c.cal]].filter(Boolean);
+    body = say('Nice work! Here\'s what I\'ll add.') + '<div class="cact" style="margin-top:12px">' + lines.map((l) => '<div class="cactrow"><span>' + l[0] + '</span><b>' + esc(String(l[1])) + '</b></div>').join('') + '</div>' +
+      '<p class="small muted" style="margin:8px 2px 0;line-height:1.45">Calories are an estimate from your weight' + (m.flow === 'treadmill' ? ', speed and incline' : '') + '.</p>';
+  }
+  sheet('<div class="snaphead">' + G.thumbFor(m.name) + '<div><div class="eyebrow" style="font-size:10px">' + esc(m.name) + '</div><div class="small muted">All done</div></div></div>' + body +
+    '<div class="row gap8" style="margin-top:16px"><button class="btn alt" style="flex:1" data-a="snap-back">Back</button><button class="btn" style="flex:2" data-a="snap-save">Add to my workout</button></div>');
+  document.querySelectorAll('.snapset input').forEach((i) => i.addEventListener('input', () => { const r = F.rows[+i.dataset.i]; r[i.dataset.f] = Math.max(0, parseFloat(i.value) || 0); }));
+}
+actions['snap-addset'] = () => { const r = setRows(); r.push(Object.assign({}, r[r.length - 1])); review(); };
+actions['snap-rmset'] = (el) => { F.rows.splice(+el.dataset.i, 1); review(); };
+actions['snap-save'] = () => {
+  const m = F.m, cardioish = CARDIO.indexOf(m.flow) >= 0;
+  const now = Math.floor(Date.now() / 1000);
+  let ex;
+  if (cardioish) {
+    const c = cardio(), a = F.a, secs = Math.round(c.min * 60);
+    const note = [c.miles ? r1(c.miles * 10) / 10 + ' mi' : '', c.mph ? r1(c.mph) + ' mph' : '', m.flow === 'treadmill' && a.incline ? 'incline ' + a.incline + '%' : '',
+      a.level ? 'level ' + a.level : '', a.meters ? a.meters + ' m' : '', a.secs ? (a.times || 1) + ' × ' + a.secs + ' sec' : '', Math.round(c.min) + ' min', 'about ' + c.cal + ' cal'].filter(Boolean).join(' · ');
+    ex = { kind: 'timed', sets_total: 0, sets_done: 0, completed: 1, reps: '', seconds: secs, note, logs: [] };
+  } else {
+    const rows = setRows().filter((r) => r.r > 0);
+    if (!rows.length) return toast('Add the reps for at least one set.');
+    ex = { kind: 'sets', sets_total: rows.length, sets_done: rows.length, completed: 1, reps: String(rows[0].r), seconds: m.rest || 75,
+      logs: rows.map((r, i) => ({ set_no: i + 1, weight_lb: r.w, reps: Math.round(r.r) })) };
+  }
+  if (!S.doc || S.doc.ended_at) {
+    S.doc = { uid: S.me.id, cid: 'w' + G.uid8(), plan: 'Quick workout', date: todayStr(), started_at: now - (ex.kind === 'timed' ? ex.seconds : 0), nextId: 1, exercises: [] };
+  }
+  const d = S.doc, same = d.exercises.find((x) => G.nrm(x.name) === G.nrm(m.name) && !x.completed && !(x.sets_done > 0));
+  if (same) Object.assign(same, ex);
+  else { const id = d.nextId++; d.exercises.push(Object.assign({ id, cid: 'e' + id, routine_id: null, name: m.name, category: m.category, note: '', last: null, best: 0 }, ex)); }
+  G.bindDoc(); G.saveDoc(); S.focus = null;
+  const nm = m.name; F = null;
+  closeSheet(); G.goWork();
+  toast('Added ' + nm + '. Snap the next machine when you\'re ready.');
+};
 })();
