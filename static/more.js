@@ -451,7 +451,7 @@ const tzName = () => { try { return Intl.DateTimeFormat().resolvedOptions().time
 setTimeout(function sendTz() { if (S.me) PUT('/api/prefs/planner', { tz: tzName() }).catch(() => {}); else setTimeout(sendTz, 3000); }, 2500);
 const signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v);
 function recapTiles(r) {
-  return '<div class="qt stat ctr"><div class="c1"><span class="n">' + r.workouts + '<span class="of">/' + r.workouts_goal + '</span></span><small>workouts</small></div><div class="c2"><span class="n">' + (r.avg_calories != null ? nfmt(r.avg_calories) : '—') + '</span><small>avg cal / day</small></div><div class="c3"><span class="n">' + (r.weight_change != null ? signed(r.weight_change) : '—') + '</span><small>lb this week</small></div></div>';
+  return '<div class="qt stat ctr"><div class="c1"><span class="n">' + r.workouts + '<span class="of">/' + r.workouts_goal + '</span></span><small>workouts</small></div><div class="c2">' + (S.food === false ? '<span class="n">' + r.avg_water_oz + '</span><small>oz water / day</small>' : '<span class="n">' + (r.avg_calories != null ? nfmt(r.avg_calories) : '—') + '</span><small>avg cal / day</small>') + '</div><div class="c3"><span class="n">' + (r.weight_change != null ? signed(r.weight_change) : '—') + '</span><small>lb this week</small></div></div>';
 }
 X.recapCard = () => {
   const d = (new Date().getDay() + 6) % 7;
@@ -461,7 +461,7 @@ X.recapCard = () => {
     const slot = $('#recap-slot'); if (!slot) return;
     try {
       const r = await GET('/api/recap?end=' + end, { quiet: true });
-      if (!r.workouts && r.avg_calories == null && r.weight_change == null) return;
+      if (!r.workouts && (S.food === false || r.avg_calories == null) && r.weight_change == null) return;
       slot.innerHTML = '<button class="recapc" data-a="recap" data-end="' + end + '"><div class="row between"><b class="pct">' + (d === 6 ? 'Your week so far' : 'Last week') + '</b><span class="det">Details ' + I('next') + '</span></div>' + recapTiles(r) + '</button>';
     } catch (e) {}
   }, 0);
@@ -475,7 +475,7 @@ async function pageRecap(end) {
   h += recapTiles(r);
   const row = (k, v, sub) => '<div class="entry"><div class="grow"><b>' + k + '</b>' + (sub ? '<div class="small muted">' + sub + '</div>' : '') + '</div><b>' + v + '</b></div>';
   h += '<div class="card"><h3>Workouts</h3>' + row('Workouts', r.workouts + ' of ' + r.workouts_goal, r.workouts_prev != null ? 'Week before: ' + r.workouts_prev : '') + row('Time in the gym', r.minutes + ' min') + row('Sets done', r.sets) + row('New personal records', r.records) + '</div>';
-  h += '<div class="card"><h3>Food &amp; water</h3>' + row('Average calories', r.avg_calories != null ? nfmt(r.avg_calories) + ' cal' : '—', 'Goal ' + nfmt(r.calorie_goal) + ' · logged ' + r.food_days + ' of 7 days') + row('Average protein', r.avg_protein != null ? r.avg_protein + ' g' : '—') + row('Water', r.avg_water_oz + ' oz a day', 'Hit your ' + r.water_goal_oz + ' oz goal on ' + r.water_days_met + ' of 7 days') + '</div>';
+  h += '<div class="card"><h3>' + (S.food === false ? 'Water' : 'Food &amp; water') + '</h3>' + (S.food === false ? '' : row('Average calories', r.avg_calories != null ? nfmt(r.avg_calories) + ' cal' : '—', 'Goal ' + nfmt(r.calorie_goal) + ' · logged ' + r.food_days + ' of 7 days') + row('Average protein', r.avg_protein != null ? r.avg_protein + ' g' : '—')) + row('Water', r.avg_water_oz + ' oz a day', 'Hit your ' + r.water_goal_oz + ' oz goal on ' + r.water_days_met + ' of 7 days') + '</div>';
   h += '<div class="card"><h3>Weight</h3>' + row('Change this week', r.weight_change != null ? signed(r.weight_change) + ' lb' : '—', r.weight_end != null ? 'Latest ' + r.weight_end + ' lb' : 'No weigh-ins this week') + '</div>';
   h += '<p class="small muted" style="text-align:center;font-size:12px">You get this as a note on Sunday evenings. Turn it off in Settings.</p>';
   setPage(h);

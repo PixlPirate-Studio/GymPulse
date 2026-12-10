@@ -190,6 +190,11 @@ def register(app, h):
         conn.row_factory = __import__("sqlite3").Row
         due = []
         try:
+            r = conn.execute("SELECT value FROM app_settings WHERE key='food_on'").fetchone()
+            food = not r or r[0] != "0"
+        except Exception:
+            food = True
+        try:
             for p in conn.execute("SELECT p.user_id, p.tz, p.schedule FROM profiles p JOIN users u ON u.id=p.user_id "
                                   "WHERE u.disabled=0 AND COALESCE(p.tz,'')<>''").fetchall():
                 try:
@@ -200,7 +205,7 @@ def register(app, h):
                 pr = prefs_for(uid, conn)
                 mins = local.hour * 60 + local.minute
                 for kind in ("food",):     # workout-day reminders are the existing Reminders feature
-                    if not pr.get("remind_" + kind) or pr["sent"].get(kind) == day:
+                    if not food or not pr.get("remind_" + kind) or pr["sent"].get(kind) == day:
                         continue
                     hh, mm = hm(pr.get(kind + "_time"), DEFAULTS[kind + "_time"])
                     if not (0 <= mins - (hh * 60 + mm) <= 20):

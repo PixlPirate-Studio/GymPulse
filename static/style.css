@@ -1115,3 +1115,4 @@ body.simple .adv{display:none!important}
 .snapcmp{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:13px;opacity:.85}
 .snapcmp img{width:56px;height:56px;border-radius:12px;object-fit:cover}
 .snapimg.big{height:260px}
+body.nofood .qt:not(.stat){grid-template-columns:1fr 1fr}

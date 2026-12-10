@@ -271,7 +271,7 @@ async function pageDay() {
   let h = head('close-page', dt.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }), title,
     '<div class="daynav"><button class="sq" data-a="day-step" data-n="-1" aria-label="Day before">' + I('back') + '</button><button class="sq" data-a="day-step" data-n="1" aria-label="Day after">' + I('next') + '</button></div>');
   const left = d.calorie_goal - d.totals.calories;
-  h += '<div class="dtiles"><div><b>' + (d.totals.calories ? r0(d.totals.calories).toLocaleString() : '—') + '</b><span>calories</span></div><div><b>' + r0(d.water_oz) + '</b><span>of ' + d.water_goal_oz + ' oz water</span></div><div><b>' + (d.weight_lb != null ? lbs(d.weight_lb) : d.steps != null ? d.steps.toLocaleString() : '—') + '</b><span>' + (d.weight_lb != null ? 'lb' : 'steps') + '</span></div></div>';
+  h += '<div class="dtiles">' + (S.food === false ? '' : '<div><b>' + (d.totals.calories ? r0(d.totals.calories).toLocaleString() : '—') + '</b><span>calories</span></div>') + '<div><b>' + r0(d.water_oz) + '</b><span>of ' + d.water_goal_oz + ' oz water</span></div><div><b>' + (d.weight_lb != null ? lbs(d.weight_lb) : d.steps != null ? d.steps.toLocaleString() : '—') + '</b><span>' + (d.weight_lb != null ? 'lb' : 'steps') + '</span></div></div>';
   // workouts
   const sched = (S.schedule || {})[String((dt.getDay() + 6) % 7)];
   h += '<div class="card"><h3>Workout</h3>';
@@ -285,12 +285,14 @@ async function pageDay() {
   else h += '<p class="muted">' + (future ? 'Nothing planned yet. Set up your week on Train.' : 'No workout logged.') + '</p>';
   h += '</div>';
   // food
+  if (S.food !== false) {
   h += '<div class="card"><div class="row between"><h3 style="margin:0">Food</h3><button class="linkbtn" data-a="day-food">Open in Food</button></div>';
   if (d.totals.calories) {
     h += '<p class="small muted" style="margin:4px 0 6px">' + r0(d.totals.calories).toLocaleString() + ' of ' + r0(d.calorie_goal).toLocaleString() + ' cal · ' + (left >= 0 ? r0(left).toLocaleString() + ' left' : r0(-left).toLocaleString() + ' over') + ' · P ' + r0(d.totals.protein) + 'g · C ' + r0(d.totals.carbs) + 'g · F ' + r0(d.totals.fat) + 'g</p>' +
       ['breakfast', 'lunch', 'dinner', 'snacks'].filter((m) => d.meals[m]).map((m) => '<div class="dex"><div class="row between"><b style="text-transform:capitalize">' + m + '</b><b>' + r0(d.meals[m].calories).toLocaleString() + ' cal</b></div><span>' + esc(d.meals[m].items.join(', ')) + '</span></div>').join('');
   } else h += '<p class="muted" style="margin-top:6px">Nothing logged.</p>';
   h += '</div>';
+  }
   if (d.photos) h += '<button class="btn alt block" data-a="photos">' + I('camera') + ' ' + d.photos + ' progress photo' + (d.photos === 1 ? '' : 's') + ' this day</button>';
   setPage(h);
 }

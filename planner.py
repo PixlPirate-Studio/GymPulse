@@ -116,7 +116,7 @@ def register(app, h):
         bits = ["%d workout%s" % (r["workouts"], "" if r["workouts"] == 1 else "s")]
         if r["records"]:
             bits.append("%d new record%s" % (r["records"], "" if r["records"] == 1 else "s"))
-        if r["avg_calories"] is not None:
+        if r["avg_calories"] is not None and h.food_on():
             bits.append("avg %s cal" % format(r["avg_calories"], ","))
         if r["avg_water_oz"]:
             bits.append("%d oz water a day" % r["avg_water_oz"])

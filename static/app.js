@@ -180,7 +180,7 @@ async function boot() {
   if (!me.needs_setup && !me.user && invite && window.GPX && window.GPX.invite) return window.GPX.invite(invite);
   if (me.needs_setup) return renderAuth(true);
   if (!me.user) return renderAuth(false);
-  S.me = me.user; S.doc = loadDoc(); loadAvatars(); ext('boot');
+  S.me = me.user; S.food = me.food !== false; document.body.classList.toggle('nofood', !S.food); S.doc = loadDoc(); loadAvatars(); ext('boot');
   buildNav();
   refreshPushState(); flushOutbox(); pollNotes(); paintBanner();
   if (S.doc && S.doc.dirty) syncSoon();
@@ -237,11 +237,12 @@ const TABS = [['today', 'clock', 'Today'], ['train', 'dumb', 'Train'], ['food', 
 const ME_SUB = ['progress', 'body', 'history'];
 function buildNav() {
   const n = $('#nav');
-  n.innerHTML = '<div class="in">' + TABS.map((t) => '<button data-a="tab" data-t="' + t[0] + '" id="nav-' + t[0] + '">' + I(t[1]) + t[2] + '</button>').join('') + '</div>';
+  n.innerHTML = '<div class="in">' + TABS.filter((t) => S.food !== false || t[0] !== 'food').map((t) => '<button data-a="tab" data-t="' + t[0] + '" id="nav-' + t[0] + '">' + I(t[1]) + t[2] + '</button>').join('') + '</div>';
   n.hidden = false;
 }
 function highlight(tab) { TABS.forEach((t) => { const b = $('#nav-' + t[0]); if (b) b.classList.toggle('on', t[0] === tab || (t[0] === 'me' && ME_SUB.indexOf(tab) >= 0)); }); }
 function go(tab) {
+  if (tab === 'food' && S.food === false) tab = 'today';
   const p = $('#page'); if (p) { p.remove(); S.pageFn = null; }
   S.tab = tab; highlight(tab);
   try { sessionStorage.setItem('gp_tab', tab); } catch (e) {}
@@ -487,7 +488,7 @@ async function renderToday(mode, loaded) {
   let h = '';
   if (!s || mode !== 'work') {
     const list = S.routine.filter((r) => r.plan === S.plan);
-    const [dy, wt] = await Promise.all([GET('/api/diary?date=' + todayStr(), { quiet: true }).catch(() => null), GET('/api/water?date=' + todayStr(), { quiet: true }).catch(() => null)]);
+    const [dy, wt] = await Promise.all([S.food === false ? null : GET('/api/diary?date=' + todayStr(), { quiet: true }).catch(() => null), GET('/api/water?date=' + todayStr(), { quiet: true }).catch(() => null)]);
     const first = (S.me.display_name || S.me.name || S.me.username || '').split(' ')[0];
     const now = new Date(), hr = now.getHours(), greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
     const dateEb = now.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' });
@@ -506,8 +507,8 @@ async function renderToday(mode, loaded) {
     const eaten = dy ? dy.totals.calories : 0, goalCal = dy ? dy.goals.calories : 0, left = goalCal - eaten;
     const oz = wt ? wt.oz : 0, ozGoal = wt ? wt.goal_oz : 64;
     const ring = (r, frac, col) => { const C = 2 * Math.PI * r, f = Math.max(0, Math.min(1, frac || 0)); return '<circle cx="64" cy="64" r="' + r + '" fill="none" style="stroke:var(--ringtrack)" stroke-width="11"/><circle cx="64" cy="64" r="' + r + '" fill="none" style="stroke:' + col + '" stroke-width="11" stroke-linecap="round" stroke-dasharray="' + Math.max(0.01, C * f).toFixed(2) + ' ' + C.toFixed(2) + '"/>'; };
-    h += '<div class="rings"><svg viewBox="0 0 128 128" aria-hidden="true">' + ring(56, todayDone, 'var(--ring1)') + ring(42, goalCal ? eaten / goalCal : 0, 'var(--ring2)') + ring(28, ozGoal ? oz / ozGoal : 0, 'var(--ring3)') + '</svg>' +
-      '<div><h3>Today\'s rings</h3><div class="rl"><span style="background:var(--ring1)"></span>Workout · ' + todayDone + ' of 1<br><span style="background:var(--ring2)"></span>Food · ' + (dy ? r0(Math.abs(left)).toLocaleString() + ' cal ' + (left < 0 ? 'over' : 'left') : 'not set') + '<br><span style="background:var(--ring3)"></span>Water · ' + r0(oz) + ' of ' + ozGoal + ' oz</div></div></div>';
+    h += '<div class="rings"><svg viewBox="0 0 128 128" aria-hidden="true">' + ring(56, todayDone, 'var(--ring1)') + (S.food === false ? ring(40, ozGoal ? oz / ozGoal : 0, 'var(--ring3)') : ring(42, goalCal ? eaten / goalCal : 0, 'var(--ring2)') + ring(28, ozGoal ? oz / ozGoal : 0, 'var(--ring3)')) + '</svg>' +
+      '<div><h3>Today\'s rings</h3><div class="rl"><span style="background:var(--ring1)"></span>Workout · ' + todayDone + ' of 1<br>' + (S.food === false ? '' : '<span style="background:var(--ring2)"></span>Food · ' + (dy ? r0(Math.abs(left)).toLocaleString() + ' cal ' + (left < 0 ? 'over' : 'left') : 'not set') + '<br>') + '<span style="background:var(--ring3)"></span>Water · ' + r0(oz) + ' of ' + ozGoal + ' oz</div></div></div>';
     h += '<div id="rest-slot">' + (timer ? timerPanel() : '') + '</div>';
     if (restDay) {
       h += '<div class="wk rest"><div class="eyebrow">Today</div><h2>Rest day</h2><div class="s">Muscles grow while you rest. A walk or some stretching is a great bonus.</div><button class="btn alt sm" data-a="rest-anyway" style="margin-top:14px">Work out anyway</button></div>' + ext('restCheckin');
@@ -520,7 +521,7 @@ async function renderToday(mode, loaded) {
       h += '<button class="wk" data-a="tab" data-t="train"><div class="eyebrow">Today\'s workout</div><h2>Pick a workout</h2><div class="s">Tell us how long you have and we will plan it for you.</div></button>';
     }
     h += '<div class="qt"><button class="c2" data-a="water-quick">' + I('drop') + '<span><b>+ 8 oz</b><small>Add water</small></span></button>' +
-      '<button class="c1" data-a="add-food" data-meal="' + defaultMeal() + '">' + I('food') + '<span><b>Log food</b><small>' + (dy ? r0(Math.abs(left)).toLocaleString() + (left < 0 ? ' over' : ' left') : 'Food diary') + '</small></span></button>' +
+      (S.food === false ? '' : '<button class="c1" data-a="add-food" data-meal="' + defaultMeal() + '">' + I('food') + '<span><b>Log food</b><small>' + (dy ? r0(Math.abs(left)).toLocaleString() + (left < 0 ? ' over' : ' left') : 'Food diary') + '</small></span></button>') +
       '<button class="c3" data-a="quick-timer">' + I('clock') + '<span><b>Timer</b><small>Countdown</small></span></button></div>';
     if (s) h += '<button class="btn block big" data-a="tab" data-t="train">' + IF(PLAY) + 'Back to my workout</button>';
     else if (!restDay) h += list.length ? '<button class="btn block big" data-a="start-workout">' + IF(PLAY) + 'Start workout</button>' : '<button class="btn block big" data-a="tab" data-t="train">Plan my workout</button>';
@@ -694,9 +695,9 @@ async function viewMe() {
   let h = '<div class="prof"><button class="me-av" data-a="avatar-sheet" aria-label="Change profile photo">' + (avImg(S.me.id) || esc(S.me.name[0].toUpperCase())) + '<span class="avcam">' + I('camera') + '</span></button><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div></div>';
   h += ext('tip', 'me');
   h += '<div class="qt stat ctr"><div class="c1"><span class="n">' + prog.streak + '</span><small>day streak</small></div><div class="c2"><span class="n">' + prog.week.workouts + '/' + (prog.workouts_per_week || 3) + '</span><small>this week</small></div><div class="c3"><span class="n">' + prog.total_sessions + '</span><small>sessions</small></div></div>';
-  h += '<div class="grp">' + row('chat', 'k3', 'Ask ' + esc((S.coach && S.coach.name) || 'Jim'), 'Your AI coach for workouts and food questions', 'coach') +
+  h += '<div class="grp">' + row('chat', 'k3', 'Ask ' + esc((S.coach && S.coach.name) || 'Jim'), S.food === false ? 'Your AI coach for workouts and questions' : 'Your AI coach for workouts and food questions', 'coach') +
     row('progress', 'k3', 'Progress', 'Charts, calendar, photos, measurements and records', 'tab" data-t="progress') +
-    row('body', 'k3', 'Body &amp; goals', 'Height, weight goal and daily calories', 'tab" data-t="body') + '</div>';
+    row('body', 'k3', 'Body &amp; goals', S.food === false ? 'Height, weight and goal weight' : 'Height, weight goal and daily calories', 'tab" data-t="body') + '</div>';
   h += '<div class="grp">' + row('dumb', 'k3', 'My workouts', 'Rename, reorder, edit', 'routine') +
     row('play', 'k3', 'Gym guide', 'Gym words, how-to for every machine, plate calculator', 'guide') +
     row('gear', 'k3', 'Settings', 'Alerts, reminders' + (S.me.role === 'admin' ? ', users' : ''), 'settings') + '</div>';
@@ -773,7 +774,7 @@ async function viewBody() {
   h += '<div class="two"><div class="field"><label>Age</label><input id="b-age" class="inputmono" type="number" inputmode="numeric" value="' + esc(p.age || '') + '"></div><div class="field"><label>Sex (for formulas)</label><select id="b-sex" style="font-weight:700"><option value="">Choose</option><option value="female"' + (p.sex === 'female' ? ' selected' : '') + '>Female</option><option value="male"' + (p.sex === 'male' ? ' selected' : '') + '>Male</option></select></div></div>';
   h += '<div class="two"><div class="field"><label>Height</label><div class="row gap6"><input id="b-ft" class="inputmono" type="number" inputmode="numeric" placeholder="ft" value="' + esc(ft) + '"><input id="b-in" class="inputmono" type="number" inputmode="numeric" placeholder="in" value="' + esc(inch) + '"></div></div><div class="field"><label>Weight today</label><input id="b-wt" class="inputmono" type="number" inputmode="decimal" step="0.1" placeholder="lb" value="' + esc(last) + '"></div></div>';
   h += '<div class="two"><div class="field"><label>Goal weight</label><input id="b-goal" class="inputmono" type="number" inputmode="decimal" placeholder="lb" value="' + esc(p.goal_weight_lb || '') + '"></div><div class="field"><label>Activity level</label><select id="b-act" style="font-weight:700">' + ACT.map((a) => '<option value="' + a[0] + '"' + (p.activity === a[0] ? ' selected' : '') + '>' + a[1] + '</option>').join('') + '</select></div></div>' +
-    '<label class="check" style="margin:4px 0 14px"><input type="checkbox" id="b-stepcal"' + (p.step_cal === 0 ? '' : ' checked') + '> <span><b>Add calories I burn moving</b><br><span class="small muted">From your Apple Watch, steps or logged workouts, only what\'s beyond your activity level, and never counted twice</span></span></label>';
+    (S.food === false ? '' : '<label class="check" style="margin:4px 0 14px"><input type="checkbox" id="b-stepcal"' + (p.step_cal === 0 ? '' : ' checked') + '> <span><b>Add calories I burn moving</b><br><span class="small muted">From your Apple Watch, steps or logged workouts, only what\'s beyond your activity level, and never counted twice</span></span></label>');
   h += '<div class="field"><label>Workouts per week I\'m aiming for</label><select id="b-wpw" style="font-weight:700">' + [1, 2, 3, 4, 5, 6, 7].map((n) => '<option' + (p.workouts_per_week === n ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></div>';
   h += '<button class="btn block" data-a="body-save" style="min-height:56px;font-size:16px">Log today\'s weight</button><div class="spacer"></div>';
   h += '<div class="card"><div class="row between"><h3 style="margin:0;font-size:16px">Your BMI</h3><span class="mono amber" style="font-size:22px;font-weight:800">' + (st.bmi ? st.bmi.toFixed(1) : '--') + '</span></div>' + (st.bmi ? bmiGauge(st.bmi) : '<p class="muted small" style="margin-top:10px">Add your height and weight to see your BMI.</p>') + '<p class="small muted" style="margin-top:12px;font-size:12px">BMI compares your weight to your height. It\'s a rough guide, not a diagnosis.</p></div>';
@@ -1031,7 +1032,8 @@ async function viewFriends() {
   fr.outgoing.forEach((x) => { h += '<div class="card tight"><div class="row gap12">' + avatar(x.username, x.role, x.user_id) + '<div class="grow small muted">Waiting for <b class="soft">' + esc(x.username) + '</b> to accept</div><button class="btn alt sm" data-a="friend-ignore" data-id="' + x.id + '">Cancel</button></div></div>'; });
   h += '<div class="card"><div class="row between" style="margin-bottom:6px"><h3 style="margin:0;font-size:16px">This week</h3><span class="small muted" style="font-size:12px">Workouts · streak</span></div>' + lb.leaders.map((u, i) => '<div class="lbrow' + (u.me ? ' me' : '') + '"><span class="rank' + (i === 0 ? ' first' : '') + '">' + (i + 1) + '</span>' + avatar(u.username, u.role, u.id) + '<div class="grow"><button class="namebtn" data-a="friend-profile" data-id="' + u.id + '">' + esc(u.username) + '</button>' + (u.me ? ' <span class="muted small">(you)</span>' : '') + '</div><span class="mono lime" style="font-weight:700;font-size:13px">' + u.workouts + ' · ' + u.streak + 'd</span></div>').join('') + (lb.leaders.length < 2 ? '<p class="small muted" style="margin-top:8px">Add a friend to see how you stack up.</p>' : '') + '</div>';
   h += '<div class="eyebrow" style="margin:18px 0 10px">Activity</div>';
-  h += ev.events.length ? ev.events.map((e) => ext('feedRow', e) || '<div class="card tight"><div class="row gap12"><div class="grow"><b>' + esc(e.username) + '</b> ' + esc(e.text) + '<div class="small muted" style="margin-top:3px">' + ago(e.created_at) + (e.cheers ? ' · ' + e.cheers + ' cheer' + (e.cheers === 1 ? '' : 's') : '') + '</div></div>' +
+  const evs = ev.events.filter((e) => S.food !== false || e.type !== 'recipe');
+  h += evs.length ? evs.map((e) => ext('feedRow', e) || '<div class="card tight"><div class="row gap12"><div class="grow"><b>' + esc(e.username) + '</b> ' + esc(e.text) + '<div class="small muted" style="margin-top:3px">' + ago(e.created_at) + (e.cheers ? ' · ' + e.cheers + ' cheer' + (e.cheers === 1 ? '' : 's') : '') + '</div></div>' +
     (e.type === 'recipe' ? '<button class="btn outline sm" data-a="recipe-open" data-id="' + e.ref_id + '">View</button>' : e.user_id !== S.me.id ? '<button class="btn sm" data-a="cheer" data-id="' + e.id + '" style="' + (e.cheered ? '' : 'background:var(--limebg);color:var(--lime);border:1px solid var(--limeline)') + '">' + IF(HEART) + 'Cheer</button>' : '') + '</div></div>').join('') : '<div class="card muted">Nothing yet. Finish a workout to be the first post!</div>';
   if (fr.friends.length) h += '<div class="eyebrow" style="margin:18px 0 10px">Your friends</div><div class="card tight">' + fr.friends.map((x) => '<div class="row gap12" style="padding:6px 0">' + avatar(x.username, x.role, x.id) + '<div class="grow"><button class="namebtn" data-a="friend-profile" data-id="' + x.id + '">' + esc(x.username) + '</button></div>' + ext('nudge', x) + '<button class="btn alt sm" data-a="friend-remove" data-id="' + x.id + '">Remove</button></div>').join('') + '</div>';
   h += '<p class="small muted" style="font-size:12px;line-height:1.5;margin-top:12px">Friends see your workouts and streaks. Your weight, food and body stats stay private.</p>';
@@ -1582,7 +1584,7 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
-window.GP = { goWork, bindDoc, uid8, nrm, setPlan, gramsOf, fmtWeight, avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
+window.GP = { buildNav, highlight, goWork, bindDoc, uid8, nrm, setPlan, gramsOf, fmtWeight, avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
 (function () {

@@ -522,6 +522,28 @@ def create_app():
     # =====================================================================
     # Sign in / accounts
     # =====================================================================
+    def food_on():
+        """The admin can hide everything about food for the whole household."""
+        try:
+            r = one("SELECT value FROM app_settings WHERE key='food_on'")
+        except Exception:
+            return True
+        return not r or r["value"] != "0"
+
+    @app.get("/api/admin/app")
+    @login_required(admin=True)
+    def api_admin_app():
+        return jsonify({"food": food_on()})
+
+    @app.put("/api/admin/app")
+    @login_required(admin=True)
+    def api_admin_app_set():
+        b = body()
+        if "food" in b:
+            db().execute("INSERT OR REPLACE INTO app_settings(key,value) VALUES('food_on',?)", ("1" if b.get("food") else "0",))
+            db().commit()
+        return api_admin_app()
+
     @app.get("/api/me")
     def api_me():
         count = one("SELECT COUNT(*) AS c FROM users")["c"]
@@ -533,7 +555,7 @@ def create_app():
             uid = row["user_id"] if row else None
         u = one("SELECT * FROM users WHERE id=? AND disabled=0", (uid,)) if uid else None
         return jsonify({"user": public_user(u) if u else None,
-                        "needs_setup": count == 0, "version": APP_VERSION})
+                        "needs_setup": count == 0, "version": APP_VERSION, "food": food_on()})
 
     @app.post("/api/setup")
     def api_setup():
@@ -1908,7 +1930,7 @@ def create_app():
         after_finish=after_finish, finish_session=finish_session, session_payload=session_payload,
         clean_plan=clean_plan, plan_names=plan_names, clean_exercise=clean_exercise,
         feed_extras=feed_extras, periodic=periodic, streak_for=streak_for, week_for=week_for,
-        worked_dates=worked_dates, wipe_plans=wipe_plans, body_stats=body_stats, goals_for=goals_for, goals_on=goals_on, add_diary=add_diary)
+        worked_dates=worked_dates, wipe_plans=wipe_plans, body_stats=body_stats, goals_for=goals_for, goals_on=goals_on, add_diary=add_diary, food_on=food_on)
     app.h = h
     for mod in MODULES:
         mod.register(app, h)

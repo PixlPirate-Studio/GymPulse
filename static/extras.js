@@ -319,7 +319,7 @@ const savePrefs = async (b) => { try { S.ui = await PUT('/api/ui-prefs', b, { qu
 
 // ---------- first-time tips (each shows once) ----------
 const TIPS = {
-  today: ['This is your home page', 'Your rings show today\'s workout, food and water. The card below tells you the next thing to do.'],
+  get today() { return ['This is your home page', 'Your rings show today\'s workout' + (S.food === false ? ' and water' : ', food and water') + '. The card below tells you the next thing to do.']; },
   train: ['Your workouts live here', 'Pick a workout and tap Start. While you\'re working out, this tab becomes your live workout.'],
   workout: ['How a workout works', 'Do the exercise, then tap Set 1, type your weight and reps, and Save. Your rest timer starts by itself.'],
   food: ['Log what you eat', 'Tap a meal\'s + and search for the food, scan a barcode, or snap the nutrition label.'],
@@ -354,7 +354,7 @@ function paintWelcome() {
     () => '<h2 class="title" style="font-size:24px">When can you go?</h2><p class="sub" style="margin:6px 0 12px">Pick your gym days. Two or three is a great start.</p>' +
       '<div class="wdays">' + DAYN.map((d, i) => '<button data-a="w-day" data-i="' + i + '" class="' + (W.days.indexOf(i) >= 0 ? 'on' : '') + '">' + d + '</button>').join('') + '</div>' +
       '<div class="flabel" style="margin-top:16px">How long each time?</div><div class="seg">' + [20, 30, 45, 60].map((m) => '<button data-a="w-set" data-k="minutes" data-v="' + m + '" class="' + (W.minutes === m ? 'on' : '') + '">' + m + ' min</button>').join('') + '</div>',
-    () => '<h2 class="title" style="font-size:24px">About you</h2><p class="sub" style="margin:6px 0 12px">Optional, but it makes your calorie goal fit you. Only you can see this.</p>' +
+    () => '<h2 class="title" style="font-size:24px">About you</h2><p class="sub" style="margin:6px 0 12px">Optional, but it makes ' + (S.food === false ? 'your estimates' : 'your calorie goal') + ' fit you. Only you can see this.</p>' +
       '<div class="two"><div class="field"><label>Height</label><div class="row gap6"><input id="w-ft" class="inputmono" type="number" inputmode="numeric" placeholder="ft" value="' + (W.ft || '') + '"><input id="w-in" class="inputmono" type="number" inputmode="numeric" placeholder="in" value="' + (W.inch || '') + '"></div></div>' +
       '<div class="field"><label>Weight (lb)</label><input id="w-wt" class="inputmono" type="number" inputmode="decimal" value="' + (W.wt || '') + '"></div></div>' +
       '<div class="two"><div class="field"><label>Age</label><input id="w-age" class="inputmono" type="number" inputmode="numeric" value="' + (W.age || '') + '"></div>' +
@@ -362,7 +362,7 @@ function paintWelcome() {
       (W.goal === 'lose' ? '<div class="field"><label>Goal weight (lb)</label><input id="w-goal" class="inputmono" type="number" inputmode="decimal" value="' + (W.gw || '') + '"></div>' : ''),
     () => '<h2 class="title" style="font-size:24px">Reminders</h2><p class="sub" style="margin:6px 0 14px">A gentle buzz so it becomes a habit. You can change these in Settings.</p>' +
       '<label class="wrem"><input type="checkbox" id="w-rem"' + (W.remind ? ' checked' : '') + '><span class="grow"><b>On my gym days</b><span>"Your workout is ready"</span></span><input id="w-at" type="time" value="' + W.at + '"></label>' +
-      '<label class="wrem"><input type="checkbox" id="w-food"' + (W.food ? ' checked' : '') + '><span class="grow"><b>If I forget to log food</b><span>Only on days with nothing logged</span></span><input id="w-fat" type="time" value="19:30"></label>' +
+      (S.food === false ? '' : '<label class="wrem"><input type="checkbox" id="w-food"' + (W.food ? ' checked' : '') + '><span class="grow"><b>If I forget to log food</b><span>Only on days with nothing logged</span></span><input id="w-fat" type="time" value="19:30"></label>') +
       '<p class="small muted" style="margin-top:8px;line-height:1.5">On iPhone, reminders need GymPulse added to your Home Screen and alerts allowed (Settings).</p>'
   ];
   const last = W.step === steps.length - 1;
@@ -373,7 +373,7 @@ function paintWelcome() {
 }
 function readStep() {
   if (W.step === 3) { W.ft = val('w-ft'); W.inch = val('w-in'); W.wt = val('w-wt'); W.age = val('w-age'); W.sex = val('w-sex'); W.gw = $('#w-goal') ? val('w-goal') : ''; }
-  if (W.step === 4) { W.remind = $('#w-rem').checked; W.at = val('w-at') || '17:00'; W.food = $('#w-food').checked; W.fat = val('w-fat') || '19:30'; }
+  if (W.step === 4) { W.remind = $('#w-rem').checked; W.at = val('w-at') || '17:00'; W.food = $('#w-food') ? $('#w-food').checked : false; W.fat = val('w-fat') || '19:30'; }
 }
 actions['w-set'] = (el) => { const v = el.dataset.v; W[el.dataset.k] = isNaN(+v) ? v : +v; paintWelcome(); };
 actions['w-day'] = (el) => { const i = +el.dataset.i, k = W.days.indexOf(i); if (k >= 0) W.days.splice(k, 1); else W.days.push(i); W.days.sort(); paintWelcome(); };
@@ -466,7 +466,7 @@ X.todayCard = (c) => {
   // only things still left to do; once done, they drop off (the card disappears when nothing is left)
   if (!worked && !c.restDay && c.list.length) steps.push(['💪', 'Do today\'s workout', esc(S.plan), '<button class="btn sm" data-a="start-workout">Start</button>']);
   const mealDue = hr >= 19 ? 'dinner' : hr >= 13 ? 'lunch' : hr >= 9 ? 'breakfast' : null;
-  if (mealDue && !meals[mealDue]) steps.push(['🍽️', 'Log your ' + mealDue, 'Takes about a minute', '<button class="btn sm alt" data-a="add-food" data-meal="' + mealDue + '">Log</button>']);
+  if (S.food !== false && mealDue && !meals[mealDue]) steps.push(['🍽️', 'Log your ' + mealDue, 'Takes about a minute', '<button class="btn sm alt" data-a="add-food" data-meal="' + mealDue + '">Log</button>']);
   const fix = worked ? '<button class="linkbtn" data-a="day-pop" data-d="' + todayStr() + '" style="display:block;margin:-4px 4px 14px">' + 'Wrong weight or reps? Edit today\'s workout' + '</button>' : '';
   if (!steps.length) return fix;
   return fix + '<div class="card nextstep"><div class="eyebrow" style="font-size:10px;margin-bottom:8px">Your next step' + (steps.length > 1 ? 's' : '') + '</div>' +
@@ -497,8 +497,8 @@ X.afterPage = function (name) {
   const host = $('#page .in'); if (!host || $('#ez-set')) return;
   const d = document.createElement('div'); d.id = 'ez-set';
   d.innerHTML = '<div class="card"><div class="eyebrow" style="font-size:10px;margin-bottom:12px">Make it simple</div>' +
-    '<div class="row between" style="gap:14px;margin-bottom:14px"><div><b>Simple mode</b><div class="small muted" style="font-size:12px;margin-top:2px">Hides extras like set types, effort, supersets, folders and the plate hint</div></div><label class="sw"><input type="checkbox" id="ez-simple"' + (S.ui.simple ? ' checked' : '') + '><span></span></label></div>' +
-    '<div class="row between" style="gap:14px;margin-bottom:14px"><div><b>Remind me to log food</b><div class="small muted" style="font-size:12px;margin-top:2px">Only on days with nothing logged</div></div><div class="row gap8"><input id="ez-ftime" type="time" value="' + esc(S.ui.food_time || '19:30') + '" style="width:110px;min-height:40px"><label class="sw"><input type="checkbox" id="ez-food"' + (S.ui.remind_food ? ' checked' : '') + '><span></span></label></div></div>' +
+    '<div class="row between" style="gap:14px;margin-bottom:14px"><div><b>Simple mode</b><div class="small muted" style="font-size:12px;margin-top:2px">Hides extras like set types, effort, supersets, folders and the plate hint</div></div><label class="sw"><input type="checkbox" id="ez-simple"' + (S.ui.simple ? ' checked' : '') + '><i></i></label></div>' +
+    (S.food === false ? '' : '<div class="row between" style="gap:14px;margin-bottom:14px"><div><b>Remind me to log food</b><div class="small muted" style="font-size:12px;margin-top:2px">Only on days with nothing logged</div></div><div class="row gap8"><input id="ez-ftime" type="time" value="' + esc(S.ui.food_time || '19:30') + '" style="width:110px;min-height:40px"><label class="sw"><input type="checkbox" id="ez-food"' + (S.ui.remind_food ? ' checked' : '') + '><i></i></label></div></div>') +
     '<div class="row gap8"><button class="btn alt sm" data-a="welcome-again">Set up my plan again</button><button class="btn alt sm" data-a="tips-again">Show tips again</button></div></div>';
   const anchor = host.querySelector('.card:nth-of-type(2)') || host.lastChild;
   host.insertBefore(d, anchor);
@@ -557,7 +557,7 @@ let busy = false;
 
 async function loadCoach() { try { const r = await GET('/api/coach', { quiet: true }); S.coach = r; return r; } catch (e) { return null; } }
 X.coachEntry = () => (S.coach && S.coach.on === false) ? '' :
-  '<button class="coachbar" data-a="coach"><span class="cav">' + esc(((S.coach && S.coach.name) || 'Jim')[0]) + '</span><span class="grow"><b>Ask ' + esc((S.coach && S.coach.name) || 'Jim') + '</b><small>Your coach: build a workout, plan a meal, answer a question</small></span>' + I('next') + '</button>';
+  '<button class="coachbar" data-a="coach"><span class="cav">' + esc(((S.coach && S.coach.name) || 'Jim')[0]) + '</span><span class="grow"><b>Ask ' + esc((S.coach && S.coach.name) || 'Jim') + '</b><small>Your coach: build a workout' + (S.food === false ? '' : ', plan a meal') + ', answer a question</small></span>' + I('next') + '</button>';
 
 const fmt = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^\s*[-*] (.+)$/gm, '• $1').replace(/\n/g, '<br>');
 function actionCard(m) {
@@ -582,8 +582,8 @@ function paint(r) {
     (r.messages.length ? '<button class="sq" data-a="coach-clear" aria-label="Start over">' + I('plus') + '</button>' : '') + '</div>' +
     (r.on === false ? '<div class="card muted">The coach is turned off. An admin can turn it on in Settings.</div>' :
     '<div id="clog" class="clog">' + (r.messages.length ? r.messages.map(bubble).join('') :
-      '<div class="cmsg bot"><div class="cb">Hi! I\'m ' + nm + '. I can build workouts from your gym\'s machines, answer questions, and log food you tell me about. Try one of these:</div></div>' +
-      '<div class="csug">' + SUGGEST.map((t) => '<button data-a="coach-sug">' + esc(t) + '</button>').join('') + '</div>') + '</div>' +
+      '<div class="cmsg bot"><div class="cb">Hi! I\'m ' + nm + '. I can build workouts from your gym\'s machines' + (S.food === false ? ' and answer your questions' : ', answer questions, and log food you tell me about') + '. Try one of these:</div></div>' +
+      '<div class="csug">' + SUGGEST.filter((t) => S.food !== false || !/eat|log it/i.test(t)).map((t) => '<button data-a="coach-sug">' + esc(t) + '</button>').join('') + '</div>') + '</div>' +
     '<div class="cinput"><textarea id="cin" rows="1" placeholder="Ask ' + nm + ' anything…"></textarea><button class="btn" data-a="coach-send" aria-label="Send">' + I('next') + '</button></div>' +
     '<p class="small muted" style="text-align:center;margin-top:6px;font-size:11px">' + nm + ' can make mistakes. Check numbers, and ask a doctor about pain or health conditions.</p>'));
   const l = $('#clog'); if (l) l.scrollTop = l.scrollHeight;
@@ -968,5 +968,31 @@ X.afterPage = function (name) {
   const d = document.createElement('div'); d.id = 'gym-set';
   d.innerHTML = '<button class="snapalt row2" data-a="gym-machines" style="margin-bottom:12px"><span class="mth" style="display:grid;place-items:center">' + I('camera') + '</span><span><b>Your gym\'s machines</b><small>Take a photo of each machine so everyone can pick it</small></span></button>';
   const ref = $('#coach-set'); if (ref) host.insertBefore(d, ref); else host.appendChild(d);
+};
+})();
+
+// ---------------------------------------------------------------- admin: food features on or off for everyone
+(function () {
+const G = window.GP; if (!G) return;
+const { S, PUT, toast, fail, $ } = G;
+const X = window.GPX;
+const base = X.afterPage;
+X.afterPage = function (name) {
+  if (base) base(name);
+  if (name !== 'settings' || !S.me || S.me.role !== 'admin') return;
+  const host = $('#page .in'); if (!host || $('#food-set')) return;
+  const d = document.createElement('div'); d.id = 'food-set';
+  d.innerHTML = '<div class="card"><div class="eyebrow" style="font-size:10px;margin-bottom:12px">Food tracking (admin)</div>' +
+    '<div class="row between" style="gap:14px"><div><b>Food tracking</b><div class="small muted" style="font-size:12px;margin-top:2px;line-height:1.45">Turn off to hide the Food tab, calorie counting and food reminders for everyone. Food that was logged is kept and comes back if you turn it on.</div></div>' +
+    '<label class="sw"><input type="checkbox" id="food-on"' + (S.food !== false ? ' checked' : '') + '><i></i></label></div></div>';
+  const ref = $('#coach-set'); if (ref) host.insertBefore(d, ref); else host.appendChild(d);
+  $('#food-on').addEventListener('change', async (ev) => {
+    const on = ev.target.checked;
+    try {
+      await PUT('/api/admin/app', { food: on });
+      S.food = on; document.body.classList.toggle('nofood', !on); G.buildNav(); G.highlight('me');
+      toast(on ? 'Food tracking is back on for everyone.' : 'Food tracking is now hidden for everyone.');
+    } catch (e) { ev.target.checked = !on; fail(e); }
+  });
 };
 })();

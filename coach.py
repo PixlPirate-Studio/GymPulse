@@ -251,13 +251,21 @@ def register(app, h):
             return err("Type a question first.")
         past = history(uid)
         save_msg(uid, "user", msg)
+        food = h.food_on()
         system = SYSTEM % {"name": cfg["name"], "lib": LIB}
-        messages = [{"role": "system", "content": system + "\n\nAbout this person:\n" + context_for(uid)}] + past + [{"role": "user", "content": msg}]
+        about = context_for(uid)
+        if not food:     # food tracking is hidden in this household: workouts only
+            system = system.replace("fitness and nutrition coach", "fitness coach").replace(" and food tracker", " tracker").replace(
+                "When they tell you what they ate and want it logged, call log_food with honest estimates.\n",
+                "This app doesn't track food. You can give general healthy-eating tips, but you can't log meals.\n")
+            about = "\n".join(l for l in about.split("\n") if not l.startswith(("Eaten today", "Food eaten", "Daily goals")))
+        tools = TOOLS if food else [t for t in TOOLS if t["function"]["name"] != "log_food"]
+        messages = [{"role": "system", "content": system + "\n\nAbout this person:\n" + about}] + past + [{"role": "user", "content": msg}]
 
         def ask(with_tools):
             payload = {"model": cfg["model"], "messages": messages, "stream": True, "options": {"temperature": 0.4}}
             if with_tools:
-                payload["tools"] = TOOLS
+                payload["tools"] = tools
             return _post(cfg["url"] + "/api/chat", payload, stream=True)
 
         def gen():

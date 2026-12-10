@@ -146,3 +146,20 @@ def test_gym_machines(app):
     # big phone photos are allowed through
     big = io.BytesIO(b"x" * (3 * 1024 * 1024))
     assert c.post("/api/machine-photo", data={"name": "Leg Press", "photo": (big, "b.jpg")}, headers=H, content_type="multipart/form-data").status_code == 400
+
+
+def test_food_switch(app):
+    url = start()
+    c = client(app); setup_admin(c)
+    assert c.get("/api/me", headers=H).get_json()["food"] is True
+    assert c.put("/api/admin/app", json={"food": False}, headers=H).get_json() == {"food": False}
+    assert c.get("/api/me", headers=H).get_json()["food"] is False
+    c.put("/api/admin/coach", json={"url": url}, headers=H)
+    c.post("/api/coach/chat", json={"message": "hello"}, headers=H).get_data()
+    req = SEEN["req"]
+    if True:
+        names = [t["function"]["name"] for t in req.get("tools") or []]
+        assert "log_food" not in names
+        assert "log_food" not in req["messages"][0]["content"]
+    c.put("/api/admin/app", json={"food": True}, headers=H)
+    assert c.get("/api/me", headers=H).get_json()["food"] is True
