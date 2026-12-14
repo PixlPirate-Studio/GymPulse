@@ -323,18 +323,19 @@ async function pageLib() {
   const gof = (c) => (GA() && GA().has(c.slug) ? GA().groups(c.slug)[0] : null) || 'Other';
   const groups = ['All'].concat(order.filter((g) => cards.some((c) => gof(c) === g)));
   if (cards.some((c) => gof(c) === 'Other')) groups.push('Other');
+  if (cards.some((c) => G.gymPhoto(c.name))) groups.splice(1, 0, 'At my gym');
   if (groups.indexOf(libFilter) < 0) libFilter = 'All';
-  const list = cards.filter((c) => libFilter === 'All' || gof(c) === libFilter);
-  setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:24px">Exercise library</h1><p class="sub">' + cards.length + ' moves, each with an animated picture</p></div></div>' +
+  const list = cards.filter((c) => libFilter === 'All' || (libFilter === 'At my gym' ? !!G.gymPhoto(c.name) : gof(c) === libFilter));
+  setPage('<div class="head back">' + backBtn() + '<div><h1 class="title" style="font-size:24px">Exercise library</h1><p class="sub">' + cards.length + ' moves. Tap the camera to add a photo of the machine at your gym.</p></div></div>' +
     '<div class="mesegs">' + groups.map((g) => '<button data-a="lib-filter" data-g="' + esc(g) + '" class="' + (libFilter === g ? 'on' : '') + '">' + esc(g) + '</button>').join('') + '</div>' +
-    list.map((c) => '<div class="xrow" data-a="lib-open" data-slug="' + c.slug + '">' + (GA() && GA().has(c.slug) ? GA().thumb(c.slug, { name: c.name }) : '<div class="athumb"></div>') + '<div class="grow" style="min-width:0"><b>' + esc(c.name) + '</b><div class="xm">' + (c.kind === 'timed' ? G.mmss(c.seconds) + ' timer' : c.sets_total + ' sets of ' + esc(c.reps)) + '</div><div class="xf">' + esc(c.muscles) + '</div></div>' + I('next', 'go') + '</div>').join(''));
+    list.map((c) => '<div class="xrow" data-a="lib-open" data-slug="' + c.slug + '">' + (G.gymPhoto(c.name) ? G.thumbFor(c.name) : GA() && GA().has(c.slug) ? GA().thumb(c.slug, { name: c.name }) : '<div class="athumb"></div>') + '<div class="grow" style="min-width:0"><b>' + esc(c.name) + '</b><div class="xm">' + (c.kind === 'timed' ? G.mmss(c.seconds) + ' timer' : c.sets_total + ' sets of ' + esc(c.reps)) + '</div><div class="xf">' + esc(c.muscles) + '</div></div>' + (G.gymPhoto(c.name) ? '' : '<button class="xcam" data-a="mp-add" data-name="' + esc(c.name) + '" aria-label="Add a photo of this machine">' + I('camera') + '</button>') + I('next', 'go') + '</div>').join(''));
 }
 actions.lib = () => openPage(pageLib, 'me');
 actions['lib-filter'] = (el) => { libFilter = el.dataset.g; pageLib(); };
 actions['lib-open'] = async (el) => {
   const c = (await GET('/api/exercise-guide/' + el.dataset.slug)).card;
   const live = S.doc && !S.doc.ended_at;
-  sheet('<h2 class="title" style="font-size:22px;margin-bottom:12px">' + esc(c.name) + '</h2>' + guideBody(c) +
+  sheet('<h2 class="title" style="font-size:22px;margin-bottom:12px">' + esc(c.name) + '</h2>' + ((window.GPX && window.GPX.machinePhoto) ? window.GPX.machinePhoto(c.name) : '') + guideBody(c) +
     (live ? '<button class="btn block" style="margin-top:14px" data-a="lib-now" data-slug="' + c.slug + '">' + I('plus') + ' Add to this workout</button>' : '') +
     '<button class="btn ' + (live ? 'alt ' : '') + 'block" style="margin-top:' + (live ? 10 : 14) + 'px" data-a="lib-add" data-slug="' + c.slug + '">Add to the "' + esc(S.plan) + '" routine</button>' +
     '<button class="btn outline block" style="margin-top:10px" data-a="lib-other" data-slug="' + c.slug + '" data-name="' + esc(c.name) + '">Add to new workout</button>' +

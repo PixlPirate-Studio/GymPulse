@@ -427,7 +427,11 @@ document.addEventListener('change', async (ev) => {
     const fd = new FormData(); fd.append('name', t.dataset.name); fd.append('photo', t.files[0], 'machine.jpg');
     const res = await fetch('/api/machine-photo', { method: 'POST', headers: { 'X-GymPulse': '1' }, body: fd, credentials: 'same-origin' });
     const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error(j.error || 'Could not save it.');
-    S.mph[j.key] = j.v; toast('Saved. Everyone will see it on this exercise.'); G.refreshView();
+    S.mph[j.key] = j.v; toast('Saved. Everyone will see it on this exercise.');
+    const sh = document.querySelector('#sheet .mphoto, #sheet .mpadd');
+    if (sh) sh.outerHTML = X.machinePhoto(t.dataset.name);
+    const pg = document.getElementById('page'), y = pg ? pg.scrollTop : 0;
+    await G.refreshView(); if (pg) pg.scrollTop = y;
   } catch (e) { toast(e.message || 'Could not save it.'); }
 });
 const baseHowto = actions.howto;

@@ -1124,3 +1124,9 @@ body.nofood .qt:not(.stat){grid-template-columns:1fr 1fr}
 body:has(#sheet) #maxbtn,body:has(#clog) #maxbtn,body:has(#nav[hidden]) #maxbtn{display:none}
 @keyframes maxin{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
 .maxhero{width:96px;height:96px;border-radius:50%;align-self:center;margin:4px 0 6px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+/* gym photos in exercise lists */
+.athumb.gphoto{padding:0;background:#2C2C2E}
+.athumb.gphoto img{width:100%;height:100%;object-fit:cover;display:block}
+.xcam{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:#7A4BA0;display:grid;place-items:center;cursor:pointer}
+.xcam .ic{stroke:#fff;width:18px;height:18px}
+body:has(#maxbtn) #page .in{padding-bottom:110px}
