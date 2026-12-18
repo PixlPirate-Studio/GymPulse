@@ -232,7 +232,6 @@
     'bicep-curl-machine': ['bicep-curl', ['biceps'], []],
     'cable-crossover': ['pec-fly', ['chest'], ['shoulders']],
     'lateral-raise-machine': ['lateral-raise', ['shoulders'], []],
-    'face-pull': ['seated-row', ['shoulders', 'back'], []],
     'cable-curl': ['bicep-curl', ['biceps'], []],
     'db-hammer-curl': ['bicep-curl', ['biceps'], []],
     'db-overhead-triceps': ['db-shoulder-press', ['triceps'], ['shoulders']],

@@ -152,7 +152,7 @@ def register(app, h):
             return "stretch/recovery"
         if "smith" in slug:
             return "Smith machine (guided bar)"
-        if "cable" in slug or slug in ("face-pull", "triceps-pushdown", "cable-crossover"):
+        if "cable" in slug or slug in ("triceps-pushdown", "cable-crossover"):
             return "cable machine"
         if slug.startswith("db-") or slug in ("goblet-squat", "rdl", "incline-db-press", "db-bench"):
             return "free weights"

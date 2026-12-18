@@ -102,7 +102,7 @@ TEMPLATES = [
      "items": [T("elliptical", None, None, 300, "Easy pace to warm up."), T("chest-press"), T("incline-db-press"), T("shoulder-press"), T("cable-crossover"),
                T("lateral-raise-machine"), T("triceps-pushdown"), T("assisted-dip"), T("stretch", None, None, 180)]},
     {"key": "pull", "name": "Pull Day", "desc": "Back, rear shoulders and the front of your arms.",
-     "items": [T("rowing", None, None, 300, "Easy pace to warm up."), T("lat-pulldown"), T("assisted-pullup"), T("seated-row"), T("face-pull"),
+     "items": [T("rowing", None, None, 300, "Easy pace to warm up."), T("lat-pulldown"), T("assisted-pullup"), T("seated-row"),
                T("rear-delt-fly"), T("cable-curl"), T("db-hammer-curl"), T("stretch", None, None, 180)]},
     {"key": "legs", "name": "Leg Day (Free Weights)", "desc": "Squats, lunges and hinges for stronger legs.",
      "items": [T("bike", None, None, 300, "Easy pace to warm up."), T("smith-squat"), T("rdl"), T("lunge"), T("step-up"), T("lying-leg-curl"),
