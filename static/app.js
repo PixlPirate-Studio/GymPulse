@@ -632,12 +632,29 @@ function renderExForm() {
 let swapCtx = null;
 function swapSheet() {
   const c = swapCtx, ex = (c.mode === 'plan' ? S.routine : S.exercises).find((x) => x.id === +c.id); if (!ex) return;
-  const cur = slugFor(ex.name), grp = cur && window.GPAnim ? window.GPAnim.groups(cur)[0] : null;
+  const cur = slugFor(ex.name), me = (GUIDE || []).find((x) => x.slug === cur);
   const have = (c.mode === 'plan' ? S.routine.filter((r) => r.plan === ex.plan) : S.exercises).map((r) => nrm(r.name));
-  let list = (GUIDE || []).filter((x) => x.slug !== cur && have.indexOf(nrm(x.name)) < 0);
-  const same = grp ? list.filter((x) => window.GPAnim.has(x.slug) && window.GPAnim.groups(x.slug)[0] === grp) : [];
+  const list = (GUIDE || []).filter((x) => x.slug !== cur && have.indexOf(nrm(x.name)) < 0).sort((a, b) => a.name.localeCompare(b.name));
+  // similar = same body area, same muscles, same kind (weights vs cardio); best matches first
+  const grpOf = (sl) => (window.GPAnim && window.GPAnim.has(sl) ? window.GPAnim.muscles(sl).main : []);
+  const helpOf = (sl) => (window.GPAnim && window.GPAnim.has(sl) ? window.GPAnim.muscles(sl).help : []);
+  const words = (t) => (t || '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 3 && ['with', 'your'].indexOf(w) < 0);
+  const myG = cur ? grpOf(cur) : [], myW = words(me && me.muscles), myCat = (me && me.category) || ex.category || '', myKind = (me && me.kind) || ex.kind;
+  const score = (x) => {
+    if ((x.kind === 'timed') !== (myKind === 'timed')) return 0;
+    let n = 0;
+    const g = grpOf(x.slug);
+    if (myG[0] && g[0] === myG[0]) n += 5;                       // works the same main muscle
+    n += g.filter((y) => myG.indexOf(y) >= 0).length * 2;
+    n += helpOf(x.slug).filter((y) => myG.indexOf(y) >= 0).length;
+    if (me && me.muscles && x.muscles === me.muscles) n += 2;
+    if (myCat && x.category === myCat) n += 1;
+    if (!myG.length) n += words(x.muscles).filter((w) => myW.indexOf(w) >= 0).length * 2;
+    return n;
+  };
+  const same = list.map((x) => [score(x), x]).filter((p) => p[0] >= 5).sort((a, b) => b[0] - a[0] || a[1].name.localeCompare(b[1].name)).slice(0, 10).map((p) => p[1]);
   const shown = c.all || !same.length ? list : same;
-  sheet('<h2 class="title" style="font-size:22px">Swap ' + esc(ex.name) + '</h2><p class="sub" style="margin-bottom:12px">' + (shown === same ? 'Other ' + esc(grp.toLowerCase()) + ' exercises. Tap one to use it instead.' : 'Tap an exercise to use it instead.') + '</p>' +
+  sheet('<h2 class="title" style="font-size:22px">Swap ' + esc(ex.name) + '</h2><p class="sub" style="margin-bottom:12px">' + (shown === same ? 'Exercises that work the same muscles. Tap one to use it instead.' : 'Every exercise, A to Z. Tap one to use it instead.') + '</p>' +
     (shown.length ? shown.map((x) => '<div class="xrow" data-a="swap-pick" data-slug="' + x.slug + '">' + (window.GPAnim && window.GPAnim.has(x.slug) ? window.GPAnim.thumb(x.slug, { name: x.name, animate: false }) : '<div class="athumb"></div>') + '<div class="grow" style="min-width:0"><b>' + esc(x.name) + '</b><div class="xm">' + (x.kind === 'timed' ? mmss(x.seconds) + ' timer' : x.sets_total + ' sets of ' + esc(x.reps)) + '</div><div class="xf">' + esc(x.muscles) + '</div></div>' + I('next', 'go') + '</div>').join('') : '<p class="muted">Nothing else to pick from.</p>') +
     (shown === same ? '<button class="btn alt block" data-a="swap-all" style="margin-bottom:4px">Show every exercise</button>' : '') +
     (c.mode === 'session' && ex.routine_id ? '<label class="check" style="margin:10px 0 4px"><input type="checkbox" id="swap-save" checked> Also change it in my saved workout</label>' : ''));
