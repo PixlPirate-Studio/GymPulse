@@ -1309,6 +1309,7 @@ const actions = {
   focus(el) { S.focus = +el.dataset.id; goWork(); },
   'toggle-ex'(el) {
     const e = docEx(el.dataset.id); if (!e) return;
+    if (e.kind === 'timed' && !e.completed && ext('cardioAsk', e) === true) return;     // Max asks how far, how long, what level
     if (e.kind === 'sets') { e.sets_done = e.completed ? 0 : e.sets_total; e.completed = e.sets_done >= e.sets_total ? 1 : 0; } else e.completed = e.completed ? 0 : 1;
     saveDoc(); S.focus = null; goWork();
   },
@@ -1354,7 +1355,7 @@ const actions = {
   },
   'set-kind'(el) { S.setKind = el.dataset.k; document.querySelectorAll('[data-a=set-kind]').forEach((b) => b.classList.toggle('on', b === el)); const hp = $('#kind-help'); if (hp) hp.textContent = KIND_HELP[el.dataset.k] || ''; },
   'timed-start'(el) { S.focus = +el.dataset.id; startTimer(+el.dataset.secs, el.dataset.name, { exId: +el.dataset.id, kind: 'timed' }); goWork(); },
-  'timed-done'(el) { const e = docEx(el.dataset.id); if (e) { e.completed = 1; saveDoc(); } stopTimer(); S.focus = null; goWork(); if (e) ext('nextUp', e); },
+  'timed-done'(el) { const e = docEx(el.dataset.id); if (e && !e.completed && ext('cardioAsk', e) === true) { stopTimer(); S.focus = null; goWork(); return; } if (e) { e.completed = 1; saveDoc(); } stopTimer(); S.focus = null; goWork(); if (e) ext('nextUp', e); },
   'sess-pause'() { const st = sessState(); if (st.pausedAt) { st.pausedMs = (st.pausedMs || 0) + Date.now() - st.pausedAt; delete st.pausedAt; } else st.pausedAt = Date.now(); sessSave(st); goWork(); },
   'test-sound'() { beep(); toast('That\'s your timer sound.'); },
   async 'finish-workout'() {

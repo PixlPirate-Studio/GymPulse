@@ -787,7 +787,7 @@ const CARDIO = ['treadmill', 'bike', 'elliptical', 'stairs', 'rower', 'recovery'
 function stepsFor(m) {
   return ({ strength: ['weight', 'reps', 'sets'], bodyweight: ['reps', 'sets'], hold: ['secs', 'times'],
     treadmill: ['min', 'miles', 'speed', 'incline'], bike: ['min', 'level', 'miles'], elliptical: ['min', 'level'],
-    stairs: ['min', 'level'], rower: ['min', 'meters'], recovery: ['min'], cardio: ['min', 'level'] }[m.flow] || ['weight', 'reps', 'sets']).concat(['review']);
+    stairs: ['min', 'level'], rower: ['meters', 'min', 'level'], recovery: ['min'], cardio: ['min', 'level'] }[m.flow] || ['weight', 'reps', 'sets']).concat(['review']);
 }
 function defaults(m) {
   const reps = parseInt(String(m.reps).split('-').pop(), 10) || 10;
@@ -811,8 +811,9 @@ function Q(k) {
     miles: { q: 'How far did you go?', unit: 'mi', step: 0.1, mode: 'decimal', chips: [0.5, 1, 1.5, 2, 3], skip: true, hint: 'The screen shows Distance. Skip if you\'re not sure.' },
     speed: { q: 'What speed were you going?', unit: 'mph', step: 0.1, mode: 'decimal', chips: jog ? [4.5, 5, 5.5, 6] : [2.5, 3, 3.5, 4], skip: true, hint: 'The screen shows Speed in mph.' },
     incline: { q: 'What incline was it on?', unit: '%', step: 0.5, mode: 'decimal', chips: [0, 3, 5, 8, 12, 15], hint: 'Flat is 0. Doing the 12-3-30? That\'s incline 12 at 3 mph for 30 minutes.' },
-    level: { q: 'What level was it on?', unit: 'level', step: 1, mode: 'numeric', chips: [2, 4, 6, 8, 10], skip: true, hint: 'The resistance number on the screen. Skip if you\'re not sure.' },
-    meters: { q: 'How far did you row?', unit: 'meters', step: 50, mode: 'numeric', chips: [500, 1000, 2000], skip: true, hint: 'The screen shows meters. Skip if you\'re not sure.' },
+    level: m.flow === 'rower' ? { q: 'What resistance was it on?', unit: 'level', step: 1, mode: 'numeric', chips: [1, 3, 5, 7, 9], skip: true, hint: 'The number on the dial by the fan, 0 to 9. Skip if you\'re not sure.' }
+      : { q: 'What level was it on?', unit: 'level', step: 1, mode: 'numeric', chips: [2, 4, 6, 8, 10], skip: true, hint: 'The resistance number on the screen. Skip if you\'re not sure.' },
+    meters: { q: 'How far did you row?', unit: 'meters', step: 50, mode: 'numeric', chips: [500, 1000, 1500, 2000], skip: true, hint: 'The screen shows meters. Skip if you only went by time.' },
   })[k];
 }
 function ask() {
@@ -916,7 +917,7 @@ actions['snap-save'] = () => {
   if (!S.doc || S.doc.ended_at) {
     S.doc = { uid: S.me.id, cid: 'w' + G.uid8(), plan: 'Quick workout', date: todayStr(), started_at: now - (ex.kind === 'timed' ? ex.seconds : 0), nextId: 1, exercises: [] };
   }
-  const d = S.doc, same = d.exercises.find((x) => G.nrm(x.name) === G.nrm(m.name) && !x.completed && !(x.sets_done > 0));
+  const d = S.doc, same = (F.exId && d.exercises.find((x) => x.id === F.exId)) || d.exercises.find((x) => G.nrm(x.name) === G.nrm(m.name) && !x.completed && !(x.sets_done > 0));
   if (same) Object.assign(same, ex);
   else { const id = d.nextId++; d.exercises.push(Object.assign({ id, cid: 'e' + id, routine_id: null, name: m.name, category: m.category, note: '', last: null, best: 0 }, ex)); }
   G.bindDoc(); G.saveDoc(); S.focus = null;
@@ -924,6 +925,20 @@ actions['snap-save'] = () => {
   closeSheet(); G.goWork();
   toast('Added ' + nm + '. Snap the next machine when you\'re ready.');
 };
+// ---- finishing a cardio machine in a workout: Max asks how far, how long and what level ----
+X.cardioAsk = (e) => {
+  (async () => {
+    try { await machines(); } catch (err) {}
+    const n = G.nrm(e.name);
+    let m = (MACH || []).find((x) => G.nrm(x.name) === n) || (MACH || []).find((x) => { const a = G.nrm(x.name); return a.length > 4 && (n.indexOf(a) >= 0 || a.indexOf(n) >= 0); });
+    if (!m || CARDIO.indexOf(m.flow) < 0) m = { name: e.name, category: e.category || 'Cardio', flow: /row/i.test(e.name) ? 'rower' : /stretch|roll|massage/i.test(e.name) ? 'recovery' : 'cardio', rest: 0 };
+    F = { m, step: 0, steps: stepsFor(m), exId: e.id, a: { incline: 0 } };
+    if (e.seconds) F.a.min = Math.round(e.seconds / 60);
+    ask();
+  })();
+  return true;
+};
+
 // ---- photos of your gym's machines ----
 async function savePhoto(m, blob, extra) {
   try {
