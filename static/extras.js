@@ -594,8 +594,9 @@ const bubble = (m) => '<div class="cmsg ' + (m.role === 'user' ? 'me' : 'bot') +
 
 function paint(r) {
   const nm = esc(r.name || 'Max');
-  G.setPage('<div class="head back"><button class="sq" data-a="close-page" aria-label="Back">' + I('back') + '</button><div class="grow"><h1 class="title" style="font-size:24px">Ask ' + nm + '</h1><p class="sub">Your coach, running on your own server</p></div>' +
-    (r.messages.length ? '<button class="sq" data-a="coach-clear" aria-label="Start over">' + I('plus') + '</button>' : '') + '</div>' +
+  G.setPage('<div class="head back"><button class="sq" data-a="close-page" aria-label="Back">' + I('back') + '</button><div class="grow"><h1 class="title" style="font-size:24px">Ask ' + nm + '</h1><p class="sub ctitle">' + (r.chat ? esc(r.chat.title) : 'New conversation') + '</p></div>' +
+    '<button class="sq" data-a="coach-history" aria-label="Past conversations">' + I('chat') + '</button>' +
+    (r.messages.length ? '<button class="sq" data-a="coach-new" aria-label="New conversation">' + I('plus') + '</button>' : '') + '</div>' +
     (r.on === false ? '<div class="card muted">The coach is turned off. An admin can turn it on in Settings.</div>' :
     '<div id="clog" class="clog">' + (r.messages.length ? r.messages.map(bubble).join('') :
       '<img class="maxhero" src="/static/max.png" alt="">' + '<div class="cmsg bot"><div class="cb">Hi! I\'m ' + nm + '. I can build workouts from your gym\'s machines' + (S.food === false ? ' and answer your questions' : ', answer questions, and log food you tell me about') + '. Try one of these:</div></div>' +
@@ -606,11 +607,35 @@ function paint(r) {
   const i = $('#cin'); if (i) i.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); actions['coach-send'](); } });
 }
 actions.coach = async () => {
+  closeSheet();
   const r = await loadCoach(); if (!r) return toast('Could not open the coach.');
   G.openPage(() => paint(S.coach), 'me');
 };
 actions['coach-sug'] = (el) => { const i = $('#cin'); if (i) { i.value = el.textContent; actions['coach-send'](); } };
-actions['coach-clear'] = async () => { if (!confirm('Start a fresh conversation?')) return; try { await DEL('/api/coach'); S.coach.messages = []; paint(S.coach); } catch (e) { fail(e); } };
+actions['coach-new'] = () => { if (busy) return; S.coach.chat = null; S.coach.messages = []; paint(S.coach); const i = $('#cin'); if (i) i.focus(); };
+// past conversations: open one, or delete it
+const ago = (t) => { const d = Math.floor((Date.now() / 1000 - t) / 86400); if (d < 1) return 'Today'; if (d < 2) return 'Yesterday'; if (d < 7) return d + ' days ago';
+  return new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
+function historySheet() {
+  const cs = S.coach.chats || [];
+  sheet('<h2 class="title" style="font-size:24px">Conversations</h2><p class="sub" style="margin-bottom:14px">Your chats with ' + esc(S.coach.name || 'Max') + '. Only you can see these.</p>' +
+    '<button class="btn block" data-a="coach-new-close" style="margin-bottom:14px">' + I('plus') + ' New conversation</button>' +
+    (cs.length ? cs.map((c) => '<div class="chrow' + (S.coach.chat && S.coach.chat.id === c.id ? ' on' : '') + '"><button class="chopen" data-a="coach-open" data-id="' + c.id + '"><b>' + esc(c.title) + '</b><small>' + ago(c.updated_at) + ' · ' + c.count + ' message' + (c.count === 1 ? '' : 's') + '</small></button>' +
+      '<button class="chdel" data-a="coach-del" data-id="' + c.id + '" aria-label="Delete this conversation">' + I('plus') + '</button></div>').join('') : '<p class="small muted">No conversations yet.</p>'));
+}
+actions['coach-history'] = async () => { try { const r = await GET('/api/coach' + (S.coach.chat ? '?chat=' + S.coach.chat.id : '?chat=new')); S.coach.chats = r.chats; } catch (e) {} historySheet(); };
+actions['coach-new-close'] = () => { closeSheet(); actions['coach-new'](); };
+actions['coach-open'] = async (el) => {
+  try { const r = await GET('/api/coach?chat=' + el.dataset.id); S.coach = r; closeSheet(); paint(S.coach); } catch (e) { fail(e); }
+};
+actions['coach-del'] = async (el) => {
+  if (!confirm('Delete this conversation?')) return;
+  try {
+    const r = await DEL('/api/coach/chats/' + el.dataset.id); S.coach.chats = r.chats;
+    if (S.coach.chat && S.coach.chat.id === +el.dataset.id) { S.coach.chat = null; S.coach.messages = []; paint(S.coach); }
+    historySheet();
+  } catch (e) { fail(e); }
+};
 actions['coach-send'] = async () => {
   const i = $('#cin'), msg = i ? i.value.trim() : ''; if (!msg || busy) return;
   busy = true; i.value = '';
@@ -619,7 +644,7 @@ actions['coach-send'] = async () => {
   l.scrollTop = l.scrollHeight;
   let text = '', done = null, error = null;
   try {
-    const res = await fetch('/api/coach/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GymPulse': '1' }, credentials: 'same-origin', body: JSON.stringify({ message: msg }) });
+    const res = await fetch('/api/coach/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-GymPulse': '1' }, credentials: 'same-origin', body: JSON.stringify({ message: msg, chat: S.coach.chat ? S.coach.chat.id : null }) });
     if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || 'The coach is not available.'); }
     const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
     for (;;) {
@@ -628,6 +653,8 @@ actions['coach-send'] = async () => {
       let k; while ((k = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, k).trim(); buf = buf.slice(k + 1); if (!line) continue;
         const p = JSON.parse(line);
+        if (p.chat) { S.coach.chat = p.chat; const t = $('.ctitle'); if (t) t.textContent = p.chat.title;
+          if (!$('[data-a=coach-new]')) { const hb = $('[data-a=coach-history]'); if (hb) hb.insertAdjacentHTML('afterend', '<button class="sq" data-a="coach-new" aria-label="New conversation">' + I('plus') + '</button>'); } }
         if (p.t) { text += p.t; const b = $('#cm-live .cb'); if (b) b.innerHTML = fmt(text); }
         if (p.done) done = p.done;
         if (p.error) error = p.error;

@@ -52,8 +52,8 @@ def start():
     return "http://127.0.0.1:%d" % srv.server_port
 
 
-def chat(c, msg):
-    r = c.post("/api/coach/chat", json={"message": msg}, headers=H)
+def chat(c, msg, cid=None):
+    r = c.post("/api/coach/chat", json={"message": msg, "chat": cid}, headers=H)
     lines = [json.loads(l) for l in r.get_data(as_text=True).splitlines() if l.strip()]
     return lines
 
@@ -67,7 +67,9 @@ def test_coach_flow(app):
     assert s["models"] == ["qwen2.5:7b"] and s["name"] == "Max" and not s["error"]
 
     lines = chat(c, "hey Jim, put together a 30 min leg day workout that just uses the machines")
-    assert lines[0] == {"t": "Sure! "}
+    assert lines[0]["chat"]["title"].startswith("Put together a 30 min")
+    assert lines[1] == {"t": "Sure! "}
+    first_chat = lines[0]["chat"]["id"]
     done = lines[-1]["done"]
     a = done["action"]
     assert a["type"] == "create_workout" and done["action_state"] == "pending"
@@ -82,7 +84,7 @@ def test_coach_flow(app):
     assert "30-Min Leg Machines" in rt["plans"]
     assert c.post("/api/coach/action/%d" % done["id"], json={}, headers=H).status_code == 404   # only once
 
-    done = chat(c, "I ate 2 eggs for breakfast, log it")[-1]["done"]
+    done = chat(c, "I ate 2 eggs for breakfast, log it", first_chat)[-1]["done"]
     c.post("/api/coach/action/%d" % done["id"], json={}, headers=H)
     d = c.get("/api/diary").get_json()
     assert any(e["name"] == "2 large eggs" and e["calories"] == 143 and e["meal"] == "breakfast" for e in d["entries"])
@@ -174,3 +176,24 @@ def test_photo_filed_under_library_name(app):
     assert r["key"] == "seated-leg-press"
     assert c.get("/api/machine-photo/seated-leg-press", headers=H).status_code == 200
     assert "seated-leg-press" in c.get("/api/machine-photos", headers=H).get_json()["photos"]
+
+
+
+def test_conversations(app):
+    url = start()
+    c = client(app); setup_admin(c)
+    c.put("/api/admin/coach", json={"url": url}, headers=H)
+    a = chat(c, "hello there")[0]["chat"]
+    b = [l for l in c.post("/api/coach/chat", json={"message": "and again", "chat": a["id"]}, headers=H).get_data(as_text=True).splitlines()]
+    assert json.loads(b[0])["chat"]["id"] == a["id"]
+    n = chat(c, "a brand new question about legs")[0]["chat"]
+    assert n["id"] != a["id"]
+    r = c.get("/api/coach", headers=H).get_json()
+    assert [x["id"] for x in r["chats"]] == [n["id"], a["id"]] and r["chat"]["id"] == n["id"]
+    r = c.get("/api/coach?chat=%d" % a["id"], headers=H).get_json()
+    assert len(r["messages"]) == 4 and r["chat"]["title"] == "Hello there"
+    assert c.get("/api/coach?chat=new", headers=H).get_json()["messages"] == []
+    other = add_user(c, "sam")
+    assert other.delete("/api/coach/chats/%d" % a["id"], headers=H).status_code == 404
+    left = c.delete("/api/coach/chats/%d" % a["id"], headers=H).get_json()["chats"]
+    assert [x["id"] for x in left] == [n["id"]]

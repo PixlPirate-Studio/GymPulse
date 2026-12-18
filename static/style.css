@@ -1137,3 +1137,18 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adju
 button,a,[data-a],label,input,select,textarea{touch-action:manipulation}
 input,select,textarea{font-size:max(16px,1em)}
 .setkind select,.snapset input{font-size:16px}
+/* chat with Max: the top bar and the box you type in stay put, only the messages scroll */
+#page:has(#clog){overflow:hidden}
+#page:has(#clog) .in{height:100%;display:flex;flex-direction:column;box-sizing:border-box}
+#page:has(#clog) .head{flex:none;margin-bottom:8px}
+#page .clog{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain}
+#page:has(#clog) .cinput,#page:has(#clog) .cinput + p{flex:none}
+.ctitle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:62vw}
+/* past conversations */
+.chrow{display:flex;align-items:center;gap:8px;background:#2C2C2E;border-radius:16px;margin-bottom:8px;padding:4px 6px 4px 4px;border:2px solid transparent}
+.chrow.on{border-color:#7A4BA0}
+.chopen{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:none;border:0;color:#fff;font:inherit;padding:10px 10px;cursor:pointer}
+.chopen b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.chopen small{opacity:.65;font-size:12px;margin-top:3px}
+.chdel{flex:none;width:36px;height:36px;border-radius:10px;border:0;background:#E5484D;display:grid;place-items:center;cursor:pointer}
+.chdel .ic{stroke:#fff;width:18px;height:18px;transform:rotate(45deg)}

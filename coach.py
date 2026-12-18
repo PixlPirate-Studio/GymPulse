@@ -27,8 +27,16 @@ CREATE TABLE IF NOT EXISTS coach_messages(
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_coach_user ON coach_messages(user_id, id);
+CREATE TABLE IF NOT EXISTS coach_chats(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_coach_chats ON coach_chats(user_id, updated_at);
 """
-MIGRATIONS = ()
+MIGRATIONS = (("coach_messages", "chat_id", "INTEGER"),)
 
 DEFAULT_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
@@ -178,8 +186,39 @@ def register(app, h):
         "suggest stopping and checking with a doctor. Never recommend eating under 1,200 calories a day or losing more than 2 lb a week."
     )
 
-    def history(uid, n=16):
-        msgs = rows("SELECT role, content FROM coach_messages WHERE user_id=? ORDER BY id DESC LIMIT ?", (uid, n))
+    # ---------------- conversations ----------------
+    def tidy_old(uid):
+        """Messages from before conversations existed become one conversation."""
+        if one("SELECT 1 FROM coach_messages WHERE user_id=? AND chat_id IS NULL LIMIT 1", (uid,)):
+            first = one("SELECT content, created_at FROM coach_messages WHERE user_id=? AND chat_id IS NULL AND role='user' ORDER BY id LIMIT 1", (uid,))
+            last = one("SELECT MAX(created_at) t FROM coach_messages WHERE user_id=? AND chat_id IS NULL", (uid,))
+            t = (last and last["t"]) or now()
+            cid = db().execute("INSERT INTO coach_chats(user_id,title,created_at,updated_at) VALUES(?,?,?,?)",
+                               (uid, title_for(first["content"] if first else "Earlier chat"), (first and first["created_at"]) or t, t)).lastrowid
+            db().execute("UPDATE coach_messages SET chat_id=? WHERE user_id=? AND chat_id IS NULL", (cid, uid))
+            db().commit()
+
+    def title_for(msg):
+        t = " ".join((msg or "").split())
+        short = re.sub(r"^((hey|hi|hello|yo|ok|okay)\b[,!. ]*)?((max|jim)\b[,!. ]*|\w+[,!]\s*(?=\w))?", "", t, flags=re.I)
+        if len(short.split()) >= 3:     # "hey Max, build me a leg day" -> "Build me a leg day"; "hello there" stays
+            t = short
+        t = t[:1].upper() + t[1:]
+        return (t[:46].rsplit(" ", 1)[0] + "…") if len(t) > 48 else (t or "New chat")
+
+    def my_chat(uid, cid):
+        try:
+            return one("SELECT * FROM coach_chats WHERE id=? AND user_id=?", (int(cid), uid))
+        except (TypeError, ValueError):
+            return None
+
+    def chat_list(uid):
+        return [{"id": c["id"], "title": c["title"], "updated_at": c["updated_at"], "count": c["n"]} for c in rows(
+            "SELECT c.*, (SELECT COUNT(*) FROM coach_messages m WHERE m.chat_id=c.id) n FROM coach_chats c "
+            "WHERE c.user_id=? ORDER BY c.updated_at DESC, c.id DESC LIMIT 100", (uid,))]
+
+    def history(uid, cid, n=16):
+        msgs = rows("SELECT role, content FROM coach_messages WHERE user_id=? AND chat_id=? ORDER BY id DESC LIMIT ?", (uid, cid, n))
         return [{"role": m["role"], "content": m["content"]} for m in reversed(msgs) if m["content"]]
 
     # ---------------- turning a tool call into a confirmable action ----------------
@@ -220,9 +259,11 @@ def register(app, h):
             return {"type": "log_food", "meal": meal, "items": items}
         return None
 
-    def save_msg(uid, role, content, action=None):
-        cur = db().execute("INSERT INTO coach_messages(user_id,role,content,action,action_state,created_at) VALUES(?,?,?,?,?,?)",
-                           (uid, role, content, json.dumps(action) if action else None, "pending" if action else None, now()))
+    def save_msg(uid, cid, role, content, action=None):
+        t = now()
+        cur = db().execute("INSERT INTO coach_messages(user_id,chat_id,role,content,action,action_state,created_at) VALUES(?,?,?,?,?,?,?)",
+                           (uid, cid, role, content, json.dumps(action) if action else None, "pending" if action else None, t))
+        db().execute("UPDATE coach_chats SET updated_at=? WHERE id=?", (t, cid))
         db().commit()
         return cur.lastrowid
 
@@ -235,8 +276,25 @@ def register(app, h):
     @login_required()
     def api_coach():
         cfg = settings()
-        ms = rows("SELECT * FROM coach_messages WHERE user_id=? ORDER BY id DESC LIMIT 60", (g.user["id"],))
-        return jsonify({"on": cfg["on"], "model": cfg["model"], "name": cfg["name"], "messages": [msg_out(m) for m in reversed(ms)]})
+        uid = g.user["id"]
+        tidy_old(uid)
+        chats = chat_list(uid)
+        want = request.args.get("chat")
+        c = my_chat(uid, want) if want and want != "new" else (None if want == "new" or not chats else my_chat(uid, chats[0]["id"]))
+        ms = rows("SELECT * FROM coach_messages WHERE user_id=? AND chat_id=? ORDER BY id DESC LIMIT 200", (uid, c["id"])) if c else []
+        return jsonify({"on": cfg["on"], "model": cfg["model"], "name": cfg["name"], "chats": chats,
+                        "chat": {"id": c["id"], "title": c["title"]} if c else None, "messages": [msg_out(m) for m in reversed(ms)]})
+
+    @app.delete("/api/coach/chats/<int:cid>")
+    @login_required()
+    def api_coach_chat_delete(cid):
+        uid = g.user["id"]
+        if not my_chat(uid, cid):
+            return err("Not found.", 404)
+        db().execute("DELETE FROM coach_messages WHERE chat_id=? AND user_id=?", (cid, uid))
+        db().execute("DELETE FROM coach_chats WHERE id=? AND user_id=?", (cid, uid))
+        db().commit()
+        return jsonify({"ok": True, "chats": chat_list(uid)})
 
     @app.post("/api/coach/chat")
     @login_required()
@@ -249,8 +307,16 @@ def register(app, h):
         msg = text(body().get("message"), 2000).strip()
         if not msg:
             return err("Type a question first.")
-        past = history(uid)
-        save_msg(uid, "user", msg)
+        tidy_old(uid)
+        chat = my_chat(uid, body().get("chat"))
+        if not chat:     # a new conversation, named after its first message
+            t = now()
+            cid = db().execute("INSERT INTO coach_chats(user_id,title,created_at,updated_at) VALUES(?,?,?,?)", (uid, title_for(msg), t, t)).lastrowid
+            db().commit()
+            chat = {"id": cid, "title": title_for(msg)}
+        cid = chat["id"]
+        past = history(uid, cid)
+        save_msg(uid, cid, "user", msg)
         food = h.food_on()
         system = SYSTEM % {"name": cfg["name"], "lib": LIB}
         about = context_for(uid)
@@ -269,6 +335,7 @@ def register(app, h):
             return _post(cfg["url"] + "/api/chat", payload, stream=True)
 
         def gen():
+            yield json.dumps({"chat": {"id": cid, "title": chat["title"]}}) + "\n"
             out, calls = [], []
             try:
                 try:
@@ -311,7 +378,7 @@ def register(app, h):
                 reply = "Sorry, I didn't catch that. Could you ask another way?"
             with app.app_context():
                 g.user = {"id": uid}
-                mid = save_msg(uid, "assistant", reply, action)
+                mid = save_msg(uid, cid, "assistant", reply, action)
                 m = one("SELECT * FROM coach_messages WHERE id=?", (mid,))
                 yield json.dumps({"done": msg_out(m)}) + "\n"
 
@@ -356,6 +423,7 @@ def register(app, h):
     @login_required()
     def api_coach_clear():
         db().execute("DELETE FROM coach_messages WHERE user_id=?", (g.user["id"],))
+        db().execute("DELETE FROM coach_chats WHERE user_id=?", (g.user["id"],))
         db().commit()
         return jsonify({"ok": True})
 
