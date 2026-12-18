@@ -416,7 +416,10 @@ function gymPhotoKey(name) {
   k = c ? mpKey(c.name) : ''; return k && S.mph[k] ? k : '';
 }
 const gymPhoto = (name) => { const k = gymPhotoKey(name); return k ? '/api/machine-photo/' + k + '?v=' + S.mph[k] : ''; };
-const thumbFor = (name) => { const gp = gymPhoto(name); if (gp) return '<div class="athumb gphoto"><img src="' + gp + '" alt="" loading="lazy"></div>'; const sl = slugFor(name); return sl ? window.GPAnim.thumb(sl, { name, animate: false }) : '<div class="athumb"><span class="muted" style="font-size:22px">' + I('dumb') + '</span></div>'; };
+const photoTile = (gp) => '<div class="athumb gphoto"><img src="' + gp + '" alt="" loading="lazy"></div>';
+// the machine at your gym on top, the little how-to cartoon under it
+const thumbFor = (name, anim) => { const gp = gymPhoto(name), sl = slugFor(name);
+  if (gp) return sl ? '<div class="tstack">' + photoTile(gp) + window.GPAnim.thumb(sl, { name, animate: !!anim }) + '</div>' : photoTile(gp); return sl ? window.GPAnim.thumb(sl, { name, animate: false }) : '<div class="athumb"><span class="muted" style="font-size:22px">' + I('dumb') + '</span></div>'; };
 const planMin = (list) => Math.round(list.reduce((a, r) => a + (r.kind === 'timed' ? (r.seconds || 300) : (r.sets_total || 3) * (45 + (r.seconds || 75))), 0) / 60);
 const docEx = (id) => (S.doc ? S.doc.exercises.find((x) => x.id === +id) : null);
 const partnerOf = (e) => (e && e.ss && S.doc ? S.doc.exercises.find((o) => o.ss === e.ss && o.id !== e.id) : null);

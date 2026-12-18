@@ -1130,3 +1130,5 @@ body:has(#sheet) #maxbtn,body:has(#clog) #maxbtn,body:has(#nav[hidden]) #maxbtn{
 .xcam{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:#7A4BA0;display:grid;place-items:center;cursor:pointer}
 .xcam .ic{stroke:#fff;width:18px;height:18px}
 body:has(#maxbtn) #page .in{padding-bottom:110px}
+.tstack{display:flex;flex-direction:column;gap:5px;flex:none}
+.tstack .athumb.gphoto{height:52px}
