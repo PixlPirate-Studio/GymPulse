@@ -1132,3 +1132,8 @@ body:has(#sheet) #maxbtn,body:has(#clog) #maxbtn,body:has(#nav[hidden]) #maxbtn{
 body:has(#maxbtn) #page .in{padding-bottom:110px}
 .tstack{display:flex;flex-direction:column;gap:5px;flex:none}
 .tstack .athumb.gphoto{height:52px}
+/* ---------- feel like an app: no double-tap zoom, no zoom when typing, no sideways drift ---------- */
+html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%;overflow-x:hidden;max-width:100%}
+button,a,[data-a],label,input,select,textarea{touch-action:manipulation}
+input,select,textarea{font-size:max(16px,1em)}
+.setkind select,.snapset input{font-size:16px}

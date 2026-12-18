@@ -1639,5 +1639,8 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
   document.addEventListener('touchcancel', reset);
 })();
 
+// it's a web page, but it should feel like an app: no pinch or double-tap zoom while you're tapping through sets
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
 boot();
 })();
