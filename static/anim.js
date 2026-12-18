@@ -154,6 +154,14 @@
     tools: [{ t: 'db', p: 'W' }], hl: [['S', 'H'], ['S', 'E']], thumb: 1,
     pm: ['back'], sm: ['biceps', 'shoulders']
   };
+  // seated, chest against the pad, upper arms resting on the slanted arm pad; hands start by the face and press down and out
+  C['triceps-extension-machine'] = {
+    poses: [sa({ hd: [170, 72], S: [152, 102], E: [180, 134], W: [174, 94] }), sa({ hd: [170, 72], S: [152, 102], E: [180, 134], W: [216, 162] })],
+    tools: [{ t: 'handle', p: 'W' }], hl: [['S', 'E']], thumb: 1,
+    eq: '<rect class="eqf" x="88" y="190" width="62" height="13" rx="6"/><path class="eq" d="M118 203 L118 262 M82 266 L226 266 M186 166 L180 264" style="stroke-width:8"/>' +
+      '<path class="eq" d="M152 130 L194 168" style="stroke-width:20;stroke-linecap:round"/>',
+    pm: ['triceps'], sm: []
+  };
   C['bicep-curl'] = {
     poses: [sp({ E: [156, 124], W: [160, 164] }), sp({ E: [158, 124], W: [182, 92] })],
     tools: [{ t: 'db', p: 'W' }], hl: [['S', 'E']], thumb: 1, pm: ['biceps'], sm: []
@@ -222,7 +230,6 @@
     'assisted-pullup': ['lat-pulldown', ['back'], ['biceps', 'shoulders']],
     'assisted-dip': ['triceps-pushdown', ['triceps', 'chest'], ['shoulders']],
     'bicep-curl-machine': ['bicep-curl', ['biceps'], []],
-    'triceps-extension-machine': ['triceps-pushdown', ['triceps'], []],
     'cable-crossover': ['pec-fly', ['chest'], ['shoulders']],
     'lateral-raise-machine': ['lateral-raise', ['shoulders'], []],
     'face-pull': ['seated-row', ['shoulders', 'back'], []],
