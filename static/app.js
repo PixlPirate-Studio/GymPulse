@@ -406,7 +406,16 @@ function slugFor(name) {
   return c && window.GPAnim.has(c.slug) ? c.slug : null;
 }
 const mpKey = (n) => (n || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(machine|the|a)\b/g, ' ').trim().replace(/\s+/g, '-').slice(0, 60);
-const gymPhoto = (name) => { const k = mpKey(name), v = S.mph && S.mph[k]; return v ? '/api/machine-photo/' + k + '?v=' + v : ''; };
+// A photo is filed under the exercise's library name, so "Leg Press" finds the "Seated Leg Press" photo too.
+function gymPhotoKey(name) {
+  if (!S.mph) return '';
+  let k = mpKey(name); if (S.mph[k]) return k;
+  const n = nrm(name); if (!n || !GUIDE) return '';
+  const c = GUIDE.find((x) => n === nrm(x.name) || (x.aliases || []).some((a) => nrm(a) === n)) ||
+    GUIDE.find((x) => [x.name].concat(x.aliases || []).some((a) => { a = nrm(a); return a.length > 4 && (n.indexOf(a) >= 0 || a.indexOf(n) >= 0); }));
+  k = c ? mpKey(c.name) : ''; return k && S.mph[k] ? k : '';
+}
+const gymPhoto = (name) => { const k = gymPhotoKey(name); return k ? '/api/machine-photo/' + k + '?v=' + S.mph[k] : ''; };
 const thumbFor = (name) => { const gp = gymPhoto(name); if (gp) return '<div class="athumb gphoto"><img src="' + gp + '" alt="" loading="lazy"></div>'; const sl = slugFor(name); return sl ? window.GPAnim.thumb(sl, { name, animate: false }) : '<div class="athumb"><span class="muted" style="font-size:22px">' + I('dumb') + '</span></div>'; };
 const planMin = (list) => Math.round(list.reduce((a, r) => a + (r.kind === 'timed' ? (r.seconds || 300) : (r.sets_total || 3) * (45 + (r.seconds || 75))), 0) / 60);
 const docEx = (id) => (S.doc ? S.doc.exercises.find((x) => x.id === +id) : null);
@@ -1586,7 +1595,7 @@ document.addEventListener('change', async (ev) => {
   } catch (e) { fail(e); }
 });
 
-window.GP = { gymPhoto, mpKey, buildNav, highlight, goWork, bindDoc, uid8, nrm, setPlan, gramsOf, fmtWeight, avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
+window.GP = { gymPhoto, gymPhotoKey, mpKey, buildNav, highlight, goWork, bindDoc, uid8, nrm, setPlan, gramsOf, fmtWeight, avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
 (function () {

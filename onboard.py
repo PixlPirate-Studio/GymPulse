@@ -110,7 +110,16 @@ def register(app, h):
     def api_machine_photo_set():
         """Save a photo of the machine at your gym. Everyone on this GymPulse sees it on that exercise."""
         from PIL import Image, ImageOps
-        k = key_for(request.form.get("name"))
+        name = request.form.get("name")
+        if request.form.get("kind") not in ("sets", "timed"):
+            # one photo per machine, whatever it's called: "Leg Press" and "Seated Leg Press" are the same card
+            import guide
+            n = guide.norm(name)
+            for row in guide.G:
+                if n and (n == guide.norm(row[1]) or n in [guide.norm(a) for a in row[7]]):
+                    name = row[1]
+                    break
+        k = key_for(name)
         f = request.files.get("photo")
         if not k or not f:
             return err("Choose a photo.")
@@ -124,7 +133,7 @@ def register(app, h):
         cat = text(request.form.get("category"), 30)
         prev = one("SELECT kind, category FROM machine_photos WHERE key=?", (k,)) or {}
         db().execute("INSERT OR REPLACE INTO machine_photos(key,name,user_id,updated_at,kind,category) VALUES(?,?,?,?,?,?)",
-                     (k, text(request.form.get("name"), 80), g.user["id"], now(), kind or prev.get("kind") or "",
+                     (k, text(name, 80), g.user["id"], now(), kind or prev.get("kind") or "",
                       cat or prev.get("category") or ""))
         db().commit()
         return jsonify({"key": k, "v": now()})

@@ -163,3 +163,14 @@ def test_food_switch(app):
         assert "log_food" not in req["messages"][0]["content"]
     c.put("/api/admin/app", json={"food": True}, headers=H)
     assert c.get("/api/me", headers=H).get_json()["food"] is True
+
+
+def test_photo_filed_under_library_name(app):
+    import io
+    from PIL import Image
+    c = client(app); setup_admin(c)
+    b = io.BytesIO(); Image.new("RGB", (40, 30)).save(b, "JPEG"); b.seek(0)
+    r = c.post("/api/machine-photo", data={"name": "Leg Press", "photo": (b, "a.jpg")}, headers=H, content_type="multipart/form-data").get_json()
+    assert r["key"] == "seated-leg-press"
+    assert c.get("/api/machine-photo/seated-leg-press", headers=H).status_code == 200
+    assert "seated-leg-press" in c.get("/api/machine-photos", headers=H).get_json()["photos"]

@@ -311,10 +311,15 @@ async function loadUi() {
   try { S.ui = await GET('/api/ui-prefs', { quiet: true }); } catch (e) { return; }
   document.body.classList.toggle('simple', !!S.ui.simple);
   try { S.mph = (await GET('/api/machine-photos', { quiet: true })).photos || {}; } catch (e) {}
+  await G.loadGuide();
   if (!S.ui.welcomed) maybeWelcome();
   else if (!$('#sheet') && !$('#page') && G.refreshView) G.refreshView();     // show any first-time tip
 }
 X.boot = () => { loadUi(); return ''; };
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !S.me) return;
+  try { const p = (await GET('/api/machine-photos', { quiet: true })).photos || {}; if (JSON.stringify(p) !== JSON.stringify(S.mph)) { S.mph = p; if (!$('#sheet')) G.refreshView(); } } catch (e) {}
+});
 const savePrefs = async (b) => { try { S.ui = await PUT('/api/ui-prefs', b, { quiet: true }); document.body.classList.toggle('simple', !!S.ui.simple); } catch (e) {} };
 
 // ---------- first-time tips (each shows once) ----------
@@ -409,7 +414,7 @@ actions['welcome-again'] = () => { W = null; savePrefs({ welcomed: false }).then
 
 // ---------- photos of the machines at your gym ----------
 const mpKey = (n) => (n || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').replace(/\b(machine|the|a)\b/g, ' ').trim().replace(/\s+/g, '-').slice(0, 60);
-const mpImg = (name) => { const k = mpKey(name), v = S.mph[k]; return v ? '/api/machine-photo/' + k + '?v=' + v : ''; };
+const mpImg = (name) => G.gymPhoto(name);
 X.machinePhoto = (name) => {
   const src = mpImg(name);
   return src ? '<div class="mphoto"><img src="' + src + '" alt="' + esc(name) + ' at your gym" loading="lazy"><span class="mptag">At your gym</span><button class="mpchg" data-a="mp-add" data-name="' + esc(name) + '">Change photo</button></div>'
@@ -424,7 +429,14 @@ document.addEventListener('change', async (ev) => {
   const t = ev.target; if (!t || t.id !== 'mp-file' || !t.files[0]) return;
   toast('Saving the photo…');
   try {
-    const fd = new FormData(); fd.append('name', t.dataset.name); fd.append('photo', t.files[0], 'machine.jpg');
+    const small = await new Promise((res) => {
+      const img = new Image(), url = URL.createObjectURL(t.files[0]);
+      img.onload = () => { const sc = Math.min(1, 1200 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+        cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc); cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        cv.toBlob((b) => { URL.revokeObjectURL(url); res(b || t.files[0]); }, 'image/jpeg', 0.85); };
+      img.onerror = () => res(t.files[0]); img.src = url;
+    });
+    const fd = new FormData(); fd.append('name', t.dataset.name); fd.append('photo', small, 'machine.jpg');
     const res = await fetch('/api/machine-photo', { method: 'POST', headers: { 'X-GymPulse': '1' }, body: fd, credentials: 'same-origin' });
     const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error(j.error || 'Could not save it.');
     S.mph[j.key] = j.v; toast('Saved. Everyone will see it on this exercise.');
