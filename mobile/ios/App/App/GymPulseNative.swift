@@ -4,14 +4,17 @@ import Capacitor
 import Vision
 import HealthKit
 import FoundationModels
+import CloudKit
 
 // The view controller that hosts GymPulse. It registers the app's own native features:
 //   Max    - the AI coach, running on this iPhone with Apple Intelligence
 //   Health - today's steps and active calories from Apple Health
+//   Friends - friend connections kept in Apple's iCloud (no server needed)
 class GymPulseViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(MaxPlugin())
         bridge?.registerPluginInstance(HealthPlugin())
+        bridge?.registerPluginInstance(FriendsPlugin())
     }
 }
 
@@ -260,5 +263,117 @@ extension ISO8601DateFormatter {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: d)
+    }
+}
+
+// MARK: - Friends (Apple iCloud)
+
+/// A tiny store in the app's public iCloud database. Each item is one record of type "GPItem" with one text
+/// field, "data". Items are only ever fetched by their exact name (never searched), so nobody can list them,
+/// and iCloud only lets the person who created an item change or delete it.
+@objc(FriendsPlugin)
+public class FriendsPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "FriendsPlugin"
+    public let jsName = "Friends"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "save", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "fetch", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise)
+    ]
+    private static let type = "GPItem"
+    private lazy var container = CKContainer(identifier: "iCloud.us.ourtech.gympulse")
+    private var db: CKDatabase { container.publicCloudDatabase }
+
+    /// "available", "noAccount" (not signed in to iCloud), "restricted" or "unknown"
+    @objc func status(_ call: CAPPluginCall) {
+        Task {
+            do {
+                let s = try await container.accountStatus()
+                switch s {
+                case .available: call.resolve(["status": "available"])
+                case .noAccount: call.resolve(["status": "noAccount"])
+                case .restricted: call.resolve(["status": "restricted"])
+                case .temporarilyUnavailable: call.resolve(["status": "unknown"])
+                default: call.resolve(["status": "unknown"])
+                }
+            } catch {
+                call.resolve(["status": "unknown", "error": error.localizedDescription])
+            }
+        }
+    }
+
+    /// Save one item. With "create": true it only succeeds if no item with that name exists yet.
+    @objc func save(_ call: CAPPluginCall) {
+        guard let name = call.getString("name"), let data = call.getString("data") else { call.reject("Missing name"); return }
+        let create = call.getBool("create") ?? false
+        let rec = CKRecord(recordType: Self.type, recordID: CKRecord.ID(recordName: name))
+        rec["data"] = data as CKRecordValue
+        Task {
+            do {
+                let (saved, _) = try await db.modifyRecords(saving: [rec], deleting: [],
+                                                            savePolicy: create ? .ifServerRecordUnchanged : .allKeys,
+                                                            atomically: false)
+                if let r = saved[rec.recordID], case .failure(let e) = r { throw e }
+                call.resolve(["ok": true])
+            } catch {
+                call.reject(Self.friendly(error), Self.code(error))
+            }
+        }
+    }
+
+    /// Fetch items by name. Returns {"items": {name: data}}; names that don't exist are left out.
+    @objc func fetch(_ call: CAPPluginCall) {
+        let names = (call.getArray("names") as? [String]) ?? []
+        if names.isEmpty { call.resolve(["items": [String: Any]()]); return }
+        Task {
+            do {
+                var out: [String: Any] = [:]
+                for chunk in stride(from: 0, to: names.count, by: 200).map({ Array(names[$0..<min($0 + 200, names.count)]) }) {
+                    let ids = chunk.map { CKRecord.ID(recordName: $0) }
+                    let res = try await db.records(for: ids, desiredKeys: ["data"])
+                    for (id, r) in res {
+                        if case .success(let rec) = r, let d = rec["data"] as? String { out[id.recordName] = d }
+                    }
+                }
+                call.resolve(["items": out])
+            } catch {
+                call.reject(Self.friendly(error), Self.code(error))
+            }
+        }
+    }
+
+    @objc func remove(_ call: CAPPluginCall) {
+        let names = (call.getArray("names") as? [String]) ?? []
+        Task {
+            do {
+                _ = try await db.modifyRecords(saving: [], deleting: names.map { CKRecord.ID(recordName: $0) },
+                                               savePolicy: .allKeys, atomically: false)
+                call.resolve(["ok": true])
+            } catch {
+                call.reject(Self.friendly(error), Self.code(error))
+            }
+        }
+    }
+
+    static func code(_ error: Error) -> String {
+        guard let e = error as? CKError else { return "other" }
+        switch e.code {
+        case .serverRecordChanged: return "exists"
+        case .notAuthenticated: return "noAccount"
+        case .networkUnavailable, .networkFailure, .serviceUnavailable, .requestRateLimited, .zoneBusy: return "offline"
+        case .permissionFailure: return "denied"
+        default: return "other"
+        }
+    }
+
+    static func friendly(_ error: Error) -> String {
+        switch code(error) {
+        case "exists": return "That code was already used."
+        case "noAccount": return "Sign in to iCloud in the Settings app to use Friends."
+        case "offline": return "Couldn't reach iCloud. Check your internet and try again."
+        case "denied": return "iCloud didn't allow that."
+        default: return "iCloud had a problem: " + error.localizedDescription
+        }
     }
 }

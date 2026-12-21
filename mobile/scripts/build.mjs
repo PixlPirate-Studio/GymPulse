@@ -34,8 +34,8 @@ let html = fs.readFileSync(path.join(repo, 'static', 'index.html'), 'utf8');
 html = html.replace(/<link rel="manifest"[^>]*>\n?/, '');
 html = html.replace('<script src="/static/anim.js"></script>',
   '<script src="/capacitor.js"></script>\n<script src="/native/boot.js"></script>\n<script src="/static/anim.js"></script>');
-html = html.replace('<script src="/static/extras.js"></script>', '<script src="/static/extras.js"></script>\n<script src="/native/native-ui.js"></script>');
-if (!html.includes('/native/boot.js') || !html.includes('/native/native-ui.js')) throw new Error('index.html changed: could not add the iPhone scripts');
+html = html.replace('<script src="/static/extras.js"></script>', '<script src="/static/extras.js"></script>\n<script src="/native/native-ui.js"></script>\n<script src="/native/friends.js"></script>');
+if (!html.includes('/native/boot.js') || !html.includes('/native/native-ui.js') || !html.includes('/native/friends.js')) throw new Error('index.html changed: could not add the iPhone scripts');
 fs.writeFileSync(path.join(www, 'index.html'), html);
 fs.copyFileSync(path.join(mobile, 'node_modules', '@capacitor', 'core', 'dist', 'capacitor.js'), path.join(www, 'capacitor.js'));
 

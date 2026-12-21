@@ -237,7 +237,7 @@ const TABS = [['today', 'clock', 'Today'], ['train', 'dumb', 'Train'], ['food', 
 const ME_SUB = ['progress', 'body', 'history'];
 function buildNav() {
   const n = $('#nav');
-  n.innerHTML = '<div class="in">' + TABS.filter((t) => (S.food !== false || t[0] !== 'food') && !(t[0] === 'friends' && window.GP_NATIVE && GP_NATIVE.mode === 'local')).map((t) => '<button data-a="tab" data-t="' + t[0] + '" id="nav-' + t[0] + '">' + I(t[1]) + t[2] + '</button>').join('') + '</div>';
+  n.innerHTML = '<div class="in">' + TABS.filter((t) => (S.food !== false || t[0] !== 'food')).map((t) => '<button data-a="tab" data-t="' + t[0] + '" id="nav-' + t[0] + '">' + I(t[1]) + t[2] + '</button>').join('') + '</div>';
   n.hidden = false;
 }
 function highlight(tab) { TABS.forEach((t) => { const b = $('#nav-' + t[0]); if (b) b.classList.toggle('on', t[0] === tab || (t[0] === 'me' && ME_SUB.indexOf(tab) >= 0)); }); }
@@ -247,7 +247,7 @@ function go(tab) {
   S.tab = tab; highlight(tab);
   try { sessionStorage.setItem('gp_tab', tab); } catch (e) {}
   window.scrollTo(0, 0);
-  const fn = { today: viewToday, train: viewTrain, food: viewFood, progress: viewProgress, friends: viewFriends, me: viewMe, body: viewBody, history: viewHistory }[tab];
+  const fn = { today: viewToday, train: viewTrain, food: viewFood, progress: viewProgress, friends: friendsView, me: viewMe, body: viewBody, history: viewHistory }[tab];
   fn().then(() => ext('after', tab)).catch((e) => { if (e.message !== 'signed out') { $('#app').innerHTML = '<div class="card">Something went wrong loading this page. <button class="btn sm" data-a="reload">Reload</button></div>'; } });
 }
 function rerenderTrain() { const y = window.scrollY; viewTrain().then(() => window.scrollTo(0, y)).catch(() => {}); }
@@ -849,7 +849,7 @@ function goalNote(g) {
 function refreshView() {
   if (S.pageFn) return S.pageFn();
   const y = window.scrollY;
-  const fn = { today: viewToday, train: viewTrain, food: viewFood, progress: viewProgress, friends: viewFriends, me: viewMe, body: viewBody, history: viewHistory }[S.tab];
+  const fn = { today: viewToday, train: viewTrain, food: viewFood, progress: viewProgress, friends: friendsView, me: viewMe, body: viewBody, history: viewHistory }[S.tab];
   return fn().then(() => { window.scrollTo(0, y); ext('after', S.tab); }).catch(() => {});
 }
 async function viewFood() {
@@ -1054,6 +1054,8 @@ async function pageRecipe(id) {
 }
 
 // ---------- Friends ----------
+// The iPhone app swaps in Friends over iCloud (mobile/src/friends.js).
+const friendsView = () => (window.GPX && window.GPX.friendsView ? window.GPX.friendsView() : viewFriends());
 async function viewFriends() {
   const [lb, fr, ev] = await Promise.all([GET('/api/leaderboard?today=' + todayStr()), GET('/api/friends'), GET('/api/feed'), loadAvatars()]);
   let h = '<div class="head"><div><h1 class="title">Friends</h1><p class="sub">Show up for each other</p></div>' + tools() + '</div><div id="x-top"></div>';
