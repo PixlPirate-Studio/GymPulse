@@ -27,7 +27,7 @@ A free iPhone workout app for people who are new to the gym. Snap a machine to l
 
 Everything you log is saved on your iPhone and included in its iCloud backup. The only things that leave the phone are what you share on the Friends tab (first name, workouts finished, streak, records, badges, cheers, nudges and machine photos), and they go only to friends you added with a code, through Apple's iCloud. Weights, body stats, progress photos, Apple Health data and chats with Max are never shared.
 
-The privacy policy and help pages are in `static/legal/`. They're built into the app (Me › Settings › About) and published with GitHub Pages from the `docs/` folder for the App Store listing.
+The full privacy policy is in the app under Me › Settings › About, and [online](https://pixlpirate-studio.github.io/GymPulse/privacy.html).
 
 ## Requirements
 
@@ -35,34 +35,6 @@ The privacy policy and help pages are in `static/legal/`. They're built into the
 - Max needs Apple Intelligence (iPhone 15 Pro or newer, with Apple Intelligence turned on). Everything else works on any iPhone with iOS 26.
 - Friends needs the iPhone to be signed in to iCloud.
 
-## Build it
+## Help
 
-You need a Mac with Xcode 26 or newer, Node.js 24 or newer, and an Apple Developer account to put it on a phone.
-
-```
-cd mobile
-npm install
-npm run sync     # builds the app and copies it into the Xcode project
-npm run open     # opens it in Xcode
-```
-
-In Xcode, pick your team under Signing & Capabilities, check the iCloud container `iCloud.com.pixlpiratestudio.gympulse` is ticked, choose your iPhone and press Play. Run `npm run sync` again after changing any code.
-
-The support email shown on the help and privacy pages and used by the Report button is set in `mobile/app-info.json`.
-
-Every push to `main` also test-builds the iPhone app on GitHub's Macs (`.github/workflows/ios.yml`).
-
-## How it's put together
-
-GymPulse runs entirely on the phone. The app's screens are a web app (`static/`) inside a native iPhone shell (Capacitor). The workout engine is the Python code in this folder (`app.py` and friends), which runs on the iPhone itself with Pyodide in a background worker, saving to a small database in the app's storage.
-
-| Where | What's there |
-| --- | --- |
-| `static/` | The app's screens, styles, animations and pictures |
-| `*.py` | The workout engine: workouts, routines, the machine guide, progress, badges, Max's instructions |
-| `mobile/src/` | The iPhone start-up code, the on-phone engine, Friends over iCloud, small screen tweaks |
-| `mobile/ios/App/App/GymPulseNative.swift` | Max (Apple Intelligence), Apple Health and the iCloud store for Friends |
-| `mobile/pylib/` | The small Python libraries the engine needs on the phone |
-| `mobile/appstore/` | App Store screenshots |
-| `static/legal/` and `docs/` | Privacy policy and help pages |
-| `tests/` | Tests for the engine (`python -m pytest`) |
+Questions or problems: [help page](https://pixlpirate-studio.github.io/GymPulse/support.html) · [privacy policy](https://pixlpirate-studio.github.io/GymPulse/privacy.html) · gympulsehelp@proton.me
