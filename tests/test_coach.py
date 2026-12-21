@@ -226,3 +226,10 @@ def test_iphone_app_can_call_the_server(app):
     assert "Authorization" in r.headers["Access-Control-Allow-Headers"]
     r = c.get("/api/me", headers={"Origin": "https://evil.example"})
     assert "Access-Control-Allow-Origin" not in r.headers
+
+
+def test_privacy_and_support_pages(app):
+    c = client(app)
+    for p in ("/privacy", "/support"):
+        r = c.get(p)
+        assert r.status_code == 200 and b"GymPulse" in r.data and b"{{EMAIL}}" not in r.data
