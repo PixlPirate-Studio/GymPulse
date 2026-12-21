@@ -197,3 +197,32 @@ def test_conversations(app):
     assert other.delete("/api/coach/chats/%d" % a["id"], headers=H).status_code == 404
     left = c.delete("/api/coach/chats/%d" % a["id"], headers=H).get_json()["chats"]
     assert [x["id"] for x in left] == [n["id"]]
+
+
+def test_phone_max_and_photo_words(app):
+    c = client(app); setup_admin(c)
+    r = c.post("/api/coach/prompt", json={"message": "hey Max, make me a leg day"}, headers=H).get_json()
+    assert "Library:" in r["instructions"] and r["chat"]["title"] == "Make me a leg day"
+    d = c.post("/api/coach/reply", json={"chat": r["chat"]["id"], "text": "", "workout": {"name": "Legs", "exercises": [
+        {"name": "Leg Press", "sets": 3, "reps": "10-12", "minutes": 0}, {"name": "Treadmill", "sets": 0, "reps": "", "minutes": 5}]}},
+        headers=H).get_json()["done"]
+    assert d["action"]["exercises"][0]["name"] == "Seated Leg Press" and d["action"]["exercises"][1]["kind"] == "timed"
+    r2 = c.post("/api/coach/prompt", json={"message": "thanks", "chat": r["chat"]["id"]}, headers=H).get_json()
+    assert "Earlier in this conversation" in r2["instructions"] and "make me a leg day" in r2["instructions"]
+    m = c.post("/api/coach/identify-text", json={"lines": ["TRICEPS EXTENSION", "1", "2"]}, headers=H).get_json()
+    assert m["candidates"][0]["name"] == "Triceps Extension Machine"
+    m = c.post("/api/coach/identify-text", json={"lines": ["PEC FLY / REAR DELT"]}, headers=H).get_json()
+    assert {x["name"] for x in m["candidates"][:2]} == {"Pec Fly Machine", "Rear Delt Fly Machine"}
+    m = c.post("/api/coach/identify-text", json={"lines": ["MATRIX"]}, headers=H).get_json()
+    assert m["candidates"] == [] and "Seated Leg Press" in m["names"]
+    m = c.post("/api/coach/identify-text", json={"answer": {"best": "leg extension", "others": ["Seated Leg Curl"]}}, headers=H).get_json()
+    assert [x["name"] for x in m["candidates"]] == ["Leg Extension", "Seated Leg Curl"]
+
+
+def test_iphone_app_can_call_the_server(app):
+    c = client(app); setup_admin(c)
+    r = c.open("/api/me", method="OPTIONS", headers={"Origin": "capacitor://localhost", "Access-Control-Request-Method": "GET"})
+    assert r.status_code == 204 and r.headers["Access-Control-Allow-Origin"] == "capacitor://localhost"
+    assert "Authorization" in r.headers["Access-Control-Allow-Headers"]
+    r = c.get("/api/me", headers={"Origin": "https://evil.example"})
+    assert "Access-Control-Allow-Origin" not in r.headers

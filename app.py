@@ -247,7 +247,8 @@ def create_app():
         conn = sqlite3.connect(db_path, timeout=15)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA foreign_keys=ON")
-        conn.execute("PRAGMA journal_mode=WAL")
+        if not os.environ.get("GYMPULSE_PHONE"):     # on the iPhone the database is saved as one file
+            conn.execute("PRAGMA journal_mode=WAL")
         return conn
 
     def add_missing_columns(boot, migrations):
@@ -340,6 +341,25 @@ def create_app():
         if auth[:7].lower() == "bearer ":
             return auth[7:].strip()
         return None
+
+    # The GymPulse iPhone app runs from its own built-in pages (capacitor://localhost) and talks to this server
+    # with an API token, so it needs to be allowed to call it from that origin. Cookies are never sent from there.
+    APP_ORIGINS = ("capacitor://localhost", "ionic://localhost")
+
+    @app.before_request
+    def app_preflight():
+        if request.method == "OPTIONS" and request.path.startswith("/api/") and request.headers.get("Origin") in APP_ORIGINS:
+            return "", 204
+
+    @app.after_request
+    def app_cors(resp):
+        if request.path.startswith("/api/") and request.headers.get("Origin") in APP_ORIGINS:
+            resp.headers["Access-Control-Allow-Origin"] = request.headers["Origin"]
+            resp.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-GymPulse, Idempotency-Key"
+            resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+            resp.headers["Access-Control-Max-Age"] = "86400"
+            resp.headers["Vary"] = "Origin"
+        return resp
 
     @app.before_request
     def csrf_guard():

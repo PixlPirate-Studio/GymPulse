@@ -237,7 +237,7 @@ const TABS = [['today', 'clock', 'Today'], ['train', 'dumb', 'Train'], ['food', 
 const ME_SUB = ['progress', 'body', 'history'];
 function buildNav() {
   const n = $('#nav');
-  n.innerHTML = '<div class="in">' + TABS.filter((t) => S.food !== false || t[0] !== 'food').map((t) => '<button data-a="tab" data-t="' + t[0] + '" id="nav-' + t[0] + '">' + I(t[1]) + t[2] + '</button>').join('') + '</div>';
+  n.innerHTML = '<div class="in">' + TABS.filter((t) => (S.food !== false || t[0] !== 'food') && !(t[0] === 'friends' && window.GP_NATIVE && GP_NATIVE.mode === 'local')).map((t) => '<button data-a="tab" data-t="' + t[0] + '" id="nav-' + t[0] + '">' + I(t[1]) + t[2] + '</button>').join('') + '</div>';
   n.hidden = false;
 }
 function highlight(tab) { TABS.forEach((t) => { const b = $('#nav-' + t[0]); if (b) b.classList.toggle('on', t[0] === tab || (t[0] === 'me' && ME_SUB.indexOf(tab) >= 0)); }); }
@@ -1429,7 +1429,7 @@ const actions = {
   async 'save-name'() {
     try {
       const r = await PUT('/api/account', { display_name: val('dn') });
-      S.me = r.user; toast(S.me.display_name ? 'Friends will now see "' + S.me.display_name + '".' : 'Friends will see your username.');
+      S.me = r.user; toast(window.GP_NATIVE && GP_NATIVE.mode === 'local' ? 'Saved.' : S.me.display_name ? 'Friends will now see "' + S.me.display_name + '".' : 'Friends will see your username.');
       pageSettings();
     } catch (e) { fail(e); }
   },
@@ -1617,7 +1617,7 @@ document.addEventListener('change', async (ev) => {
 });
 
 window.GP = { gymPhoto, gymPhotoKey, mpKey, buildNav, highlight, goWork, bindDoc, uid8, nrm, setPlan, gramsOf, fmtWeight, avImg, loadAvatars, customFoodSheet, applyTheme, curTheme, saveDoc, fetchLast, viewToday, viewTrain, pageRoutine, runFoodSearch, partnerOf, brand, LOGO, UHINT, refreshView, pageAddFood, NUT, nfmt, nutTile, cap, MEAL_NAMES, foodRow, FOODS, pageHead, themeBtn, goalNote, slugFor, loadGuide, thumbFor, tools, S, actions, api, GET, POST, PUT, DEL, toast, fail, val, esc, I, IF, P, sheet, closeSheet, openPage, setPage, closePage, backBtn, go, todayStr, shiftDate, fmtDate, ago, r0, avatar, defaultMeal, debounce, ftIn, $, pad, clearCache, pollNotes, bell, rerunPage, lbs, mmss, outbox, flushOutbox };
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !window.GP_NATIVE) navigator.serviceWorker.register('/sw.js').catch(() => {});
 // ---------- pull down to refresh (home-screen app only; Safari already has its own) ----------
 (function () {
   if (!isStandalone() || !('ontouchstart' in window)) return;

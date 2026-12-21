@@ -271,6 +271,60 @@ def register(app, h):
         return {"id": m["id"], "role": m["role"], "content": m["content"],
                 "action": json.loads(m["action"]) if m["action"] else None, "action_state": m["action_state"], "at": m["created_at"]}
 
+    def prepare(uid, msg, chat_id, cfg, compact=False):
+        """Find or start the conversation, save the person's message, and build what the AI is told."""
+        tidy_old(uid)
+        chat = my_chat(uid, chat_id)
+        if not chat:     # a new conversation, named after its first message
+            t = now()
+            new_id = db().execute("INSERT INTO coach_chats(user_id,title,created_at,updated_at) VALUES(?,?,?,?)", (uid, title_for(msg), t, t)).lastrowid
+            db().commit()
+            chat = {"id": new_id, "title": title_for(msg)}
+        cid = chat["id"]
+        past = history(uid, cid, 6 if compact else 16)
+        save_msg(uid, cid, "user", msg)
+        food = h.food_on()
+        system = SYSTEM % {"name": cfg["name"], "lib": LIB}
+        about = context_for(uid)
+        if not food:     # food tracking is hidden in this household: workouts only
+            system = system.replace("fitness and nutrition coach", "fitness coach").replace(" and food tracker", " tracker").replace(
+                "When they tell you what they ate and want it logged, call log_food with honest estimates.\n",
+                "This app doesn't track food. You can give general healthy-eating tips, but you can't log meals.\n")
+            about = "\n".join(l for l in about.split("\n") if not l.startswith(("Eaten today", "Food eaten", "Daily goals")))
+        tools = TOOLS if food else [t for t in TOOLS if t["function"]["name"] != "log_food"]
+        instructions = system + "\n\nAbout this person:\n" + about
+        if compact and past:     # the iPhone's model takes one prompt, so earlier turns go into its instructions
+            instructions += "\n\nEarlier in this conversation:\n" + "\n".join(
+                ("Person: " if m["role"] == "user" else cfg["name"] + ": ") + m["content"][:400] for m in past)
+        return {"chat": {"id": cid, "title": chat["title"]}, "cid": cid, "past": past, "tools": tools, "instructions": instructions}
+
+    # ---------------- Max on the iPhone: the phone's own AI answers, GymPulse keeps the conversation ----------------
+    @app.post("/api/coach/prompt")
+    @login_required()
+    def api_coach_prompt():
+        uid, b = g.user["id"], body()
+        msg = text(b.get("message"), 2000).strip()
+        if not msg:
+            return err("Type a question first.")
+        prep = prepare(uid, msg, b.get("chat"), settings(), compact=True)
+        return jsonify({"chat": prep["chat"], "instructions": prep["instructions"]})
+
+    @app.post("/api/coach/reply")
+    @login_required()
+    def api_coach_reply():
+        uid, b = g.user["id"], body()
+        c = my_chat(uid, b.get("chat"))
+        if not c:
+            return err("Not found.", 404)
+        action = clean_action("create_workout", b["workout"]) if isinstance(b.get("workout"), dict) else None
+        reply = text(b.get("text"), 8000).strip()
+        if action and not reply:
+            reply = "Here's a workout I put together. Want me to save it?"
+        if not reply:
+            reply = "Sorry, I didn't catch that. Could you ask another way?"
+        mid = save_msg(uid, c["id"], "assistant", reply, action)
+        return jsonify({"done": msg_out(one("SELECT * FROM coach_messages WHERE id=?", (mid,)))})
+
     # ---------------- endpoints ----------------
     @app.get("/api/coach")
     @login_required()
@@ -307,26 +361,9 @@ def register(app, h):
         msg = text(body().get("message"), 2000).strip()
         if not msg:
             return err("Type a question first.")
-        tidy_old(uid)
-        chat = my_chat(uid, body().get("chat"))
-        if not chat:     # a new conversation, named after its first message
-            t = now()
-            cid = db().execute("INSERT INTO coach_chats(user_id,title,created_at,updated_at) VALUES(?,?,?,?)", (uid, title_for(msg), t, t)).lastrowid
-            db().commit()
-            chat = {"id": cid, "title": title_for(msg)}
-        cid = chat["id"]
-        past = history(uid, cid)
-        save_msg(uid, cid, "user", msg)
-        food = h.food_on()
-        system = SYSTEM % {"name": cfg["name"], "lib": LIB}
-        about = context_for(uid)
-        if not food:     # food tracking is hidden in this household: workouts only
-            system = system.replace("fitness and nutrition coach", "fitness coach").replace(" and food tracker", " tracker").replace(
-                "When they tell you what they ate and want it logged, call log_food with honest estimates.\n",
-                "This app doesn't track food. You can give general healthy-eating tips, but you can't log meals.\n")
-            about = "\n".join(l for l in about.split("\n") if not l.startswith(("Eaten today", "Food eaten", "Daily goals")))
-        tools = TOOLS if food else [t for t in TOOLS if t["function"]["name"] != "log_food"]
-        messages = [{"role": "system", "content": system + "\n\nAbout this person:\n" + about}] + past + [{"role": "user", "content": msg}]
+        prep = prepare(uid, msg, body().get("chat"), cfg)
+        chat, cid, past, tools = prep["chat"], prep["cid"], prep["past"], prep["tools"]
+        messages = [{"role": "system", "content": prep["instructions"]}] + past + [{"role": "user", "content": msg}]
 
         def ask(with_tools):
             payload = {"model": cfg["model"], "messages": messages, "stream": True, "options": {"temperature": 0.4}}
@@ -502,6 +539,50 @@ def register(app, h):
             elif not c and guess is None and not cands:
                 guess = nm
         return jsonify({"candidates": cands, "guess": guess, "seen": text(ans.get("seen"), 120) or ""})
+
+    STOP = {"machine", "the", "and", "with", "seated", "a", "of"}
+
+    def words(t):
+        return [w for w in re.split(r"[^a-z0-9]+", (t or "").lower()) if w]
+
+    @app.post("/api/coach/identify-text")
+    @login_required()
+    def api_coach_identify_text():
+        """The iPhone read the words on the machine (its name sticker) and maybe a few labels; match them to the list.
+        Or, with "answer", map the phone AI's pick ({best, others}) to machines."""
+        b = body()
+        ps, custom = gym_machines()
+        cands = []
+        if isinstance(b.get("answer"), dict):
+            a = b["answer"]
+            for nm in [a.get("best")] + list(a.get("others") or [])[:3]:
+                c = find_machine(text(nm, 60), ps, custom) if isinstance(nm, str) and nm.strip() else None
+                if c and all(x["slug"] != c["slug"] for x in cands):
+                    cands.append(c)
+            return jsonify({"candidates": cands, "guess": None if cands else text(a.get("best"), 60), "seen": ""})
+        seen = " ".join(text(l, 120) for l in (b.get("lines") or [])[:60] if isinstance(l, str))
+        got = set(words(seen))
+        joined = " ".join(words(seen))
+
+        def score(name, aliases):
+            best = 0.0
+            for n in [name] + list(aliases or []):
+                ws = [w for w in words(n) if w not in STOP] or words(n)
+                if not ws:
+                    continue
+                if " ".join(words(n)) in joined and len(" ".join(words(n))) > 5:
+                    return 1.0 + len(ws) / 10.0          # the full name is printed on the machine
+                hit = sum(1 for w in ws if w in got or (len(w) > 5 and any(g.endswith(w[-5:]) or w.startswith(g) and len(g) > 4 for g in got)))
+                best = max(best, hit / len(ws) + len(ws) / 100.0)
+            return best
+
+        pool = [(score(p["name"], []), custom_out(p)) for p in custom] + [(score(r[1], r[7]), card_out(r, ps)) for r in guide.G]
+        pool = sorted([p for p in pool if p[0] >= 0.6], key=lambda p: -p[0])
+        for sc, c in pool[:4]:
+            if all(x["slug"] != c["slug"] for x in cands):
+                cands.append(c)
+        return jsonify({"candidates": cands, "seen": seen[:120], "names": [] if cands else
+                        [p["name"] for p in custom] + [r[1] for r in guide.G if gear(r) not in ("free weights", "bodyweight/mat")]})
 
     @app.get("/api/coach/machines")
     @login_required()

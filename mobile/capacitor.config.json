@@ -1,0 +1,16 @@
+{
+  "appId": "us.ourtech.gympulse",
+  "appName": "GymPulse",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#1C1C1E",
+    "scheme": "GymPulse",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SplashScreen": { "launchAutoHide": false, "backgroundColor": "#1C1C1E", "showSpinner": false },
+    "Keyboard": { "resize": "native" },
+    "CapacitorHttp": { "enabled": false }
+  }
+}

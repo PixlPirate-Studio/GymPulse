@@ -597,7 +597,7 @@ function paint(r) {
   G.setPage('<div class="head back"><button class="sq" data-a="close-page" aria-label="Back">' + I('back') + '</button><div class="grow"><h1 class="title" style="font-size:24px">Ask ' + nm + '</h1><p class="sub ctitle">' + (r.chat ? esc(r.chat.title) : 'New conversation') + '</p></div>' +
     '<button class="sq" data-a="coach-history" aria-label="Past conversations">' + I('chat') + '</button>' +
     (r.messages.length ? '<button class="sq" data-a="coach-new" aria-label="New conversation">' + I('plus') + '</button>' : '') + '</div>' +
-    (r.on === false ? '<div class="card muted">The coach is turned off. An admin can turn it on in Settings.</div>' :
+    (r.on === false ? '<div class="card muted" style="line-height:1.5">' + esc(r.why || 'The coach is turned off. An admin can turn it on in Settings.') + '</div>' :
     '<div id="clog" class="clog">' + (r.messages.length ? r.messages.map(bubble).join('') :
       '<img class="maxhero" src="/static/max.png" alt="">' + '<div class="cmsg bot"><div class="cb">Hi! I\'m ' + nm + '. I can build workouts from your gym\'s machines' + (S.food === false ? ' and answer your questions' : ', answer questions, and log food you tell me about') + '. Try one of these:</div></div>' +
       '<div class="csug">' + SUGGEST.filter((t) => S.food !== false || !/eat|log it/i.test(t)).map((t) => '<button data-a="coach-sug">' + esc(t) + '</button>').join('') + '</div>') + '</div>' +
