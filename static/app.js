@@ -237,7 +237,7 @@ const TABS = [['today', 'clock', 'Today'], ['train', 'dumb', 'Train'], ['food', 
 const ME_SUB = ['progress', 'body', 'history'];
 function buildNav() {
   const n = $('#nav');
-  n.innerHTML = '<div class="in">' + TABS.filter((t) => (S.food !== false || t[0] !== 'food') && !(t[0] === 'friends' && window.GP_NATIVE && GP_NATIVE.mode === 'local')).map((t) => '<button data-a="tab" data-t="' + t[0] + '" id="nav-' + t[0] + '">' + I(t[1]) + t[2] + '</button>').join('') + '</div>';
+  n.innerHTML = '<div class="in">' + TABS.filter((t) => (S.food !== false || t[0] !== 'food') && !(t[0] === 'friends' && window.GP_NATIVE)).map((t) => '<button data-a="tab" data-t="' + t[0] + '" id="nav-' + t[0] + '">' + I(t[1]) + t[2] + '</button>').join('') + '</div>';
   n.hidden = false;
 }
 function highlight(tab) { TABS.forEach((t) => { const b = $('#nav-' + t[0]); if (b) b.classList.toggle('on', t[0] === tab || (t[0] === 'me' && ME_SUB.indexOf(tab) >= 0)); }); }

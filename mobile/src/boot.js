@@ -66,7 +66,7 @@
     if (!ch) return;
     for (const w of ch.write) pending.set(w.path, w.data);
     for (const p of ch.remove) pending.set(p, null);
-    clearTimeout(saveTimer); saveTimer = setTimeout(flushSaves, 600);
+    clearTimeout(saveTimer); saveTimer = setTimeout(flushSaves, 250);
   }
   function flushSaves() {
     clearTimeout(saveTimer);
