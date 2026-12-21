@@ -19,5 +19,12 @@
     "CapacitorHttp": {
       "enabled": false
     }
+  },
+  "experimental": {
+    "ios": {
+      "spm": {
+        "swiftToolsVersion": "6.2"
+      }
+    }
   }
 }
