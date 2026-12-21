@@ -1,7 +1,7 @@
-name: iPhone app build check
+name: iPhone app build
 
-# Builds the iPhone app for the Simulator (no signing) to make sure it compiles.
-# The real App Store build is made in Xcode on a Mac: see mobile/README.md.
+# Builds the iPhone app on every change and saves an unsigned GymPulse.ipa for testing by sideloading
+# (download it from the run's Artifacts). The App Store build is made in Xcode: see mobile/BUILDING.md.
 on:
   push:
     branches: [main]
@@ -29,10 +29,24 @@ jobs:
           npm ci
           npm run build
           npx cap sync ios
-      - name: Build for the iPhone Simulator
+      - name: Build for iPhone
         working-directory: mobile/ios/App
         run: |
           set -o pipefail
-          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build | tail -80
+          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -80
+      - name: Make GymPulse.ipa
+        working-directory: mobile/ios/App
+        run: |
+          APP=build/Build/Products/Release-iphoneos/App.app
+          # a placeholder signature that carries the app's permissions (Health, iCloud); sideloading tools re-sign it
+          codesign --force --sign - --entitlements App/App.entitlements "$APP"
+          rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/
+          zip -qry GymPulse.ipa Payload
+          ls -lh GymPulse.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GymPulse-ipa
+          path: mobile/ios/App/GymPulse.ipa
+          retention-days: 30
