@@ -1,12 +1,12 @@
 /* GymPulse for iPhone: small changes to the app's screens for the iPhone app.
-   Loaded after the app's own scripts. Server-only things (managing users, web push alerts, passwords)
-   are hidden when GymPulse runs on the phone, and a card shows where the data lives. */
+   Loaded after the app's own scripts. Things that only make sense on a shared website (managing users,
+   web push alerts, passwords, sign-in) are hidden, and a card shows where the data lives. */
 (function () {
   'use strict';
   const N = window.GP_NATIVE, G = window.GP, X = window.GPX;
   if (!N || !G || !X) return;
   const { S, actions, toast, fail, esc, I, $ } = G;
-  const local = () => N.mode === 'local';
+  const local = () => true;
 
   const gone = (el) => { if (el) el.remove(); };
   const card = (el) => (el ? el.closest('.card') : null);
@@ -37,12 +37,8 @@
     if (out) {
       const box = document.createElement('div');
       box.className = 'card';
-      box.innerHTML = local()
-        ? '<div class="eyebrow" style="font-size:10px;margin-bottom:10px">Where your data lives</div><b>On this iPhone</b><div class="small muted" style="margin:4px 0 12px;line-height:1.45">Nothing is sent anywhere. It\'s included in your iPhone\'s iCloud backup. Use Share above to keep a copy as spreadsheets.</div>' +
-          '<div class="small muted" style="margin-bottom:12px;line-height:1.45">' + maxLine() + '</div>' +
-          '<button class="btn alt block" data-a="native-switch">Connect to my GymPulse server instead</button>'
-        : '<div class="eyebrow" style="font-size:10px;margin-bottom:10px">Where your data lives</div><b>Your GymPulse server</b><div class="small muted" style="margin:4px 0 12px;word-break:break-all">' + esc(N.server || '') + '</div>' +
-          '<button class="btn alt block" data-a="native-disconnect" style="color:#E5484D">Disconnect this iPhone</button>';
+      box.innerHTML = '<div class="eyebrow" style="font-size:10px;margin-bottom:10px">Where your data lives</div><b>On this iPhone</b><div class="small muted" style="margin:4px 0 12px;line-height:1.45">Your workouts stay on your phone and are included in your iPhone\'s iCloud backup. Only what you share on the Friends tab goes to your friends. Use Share above to keep a copy as spreadsheets.</div>' +
+          '<div class="small muted" style="line-height:1.45">' + maxLine() + '</div>';
       out.replaceWith(box);
     }
   };
@@ -55,12 +51,6 @@
   actions['native-export'] = async () => {
     try { toast('Getting your data ready…'); await N.shareFile('/api/export', 'GymPulse data.zip'); } catch (e) { fail(e); }
   };
-  actions['native-switch'] = () => {
-    if (!confirm('Connect to your own GymPulse server? Your data on this iPhone stays here, so you can come back to it later.')) return;
-    N.useServerInstead();
-  };
-  actions['native-disconnect'] = () => { if (confirm('Disconnect this iPhone from your server?')) N.disconnect(); };
-
   // Pull to refresh doesn't exist in the app, so catch up with Apple Health whenever Today opens.
   const baseTab = actions.tab;
   if (baseTab) actions.tab = function (el) { const r = baseTab.apply(this, arguments); if (el && el.dataset && el.dataset.t === 'today' && N.syncHealth) N.syncHealth(); return r; };

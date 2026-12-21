@@ -103,7 +103,9 @@ def register(app, h):
     @app.get("/api/machine-photos")
     @login_required()
     def api_machine_photos():
-        return jsonify({"photos": {r["key"]: r["updated_at"] for r in rows("SELECT key, updated_at FROM machine_photos")}})
+        rs = rows("SELECT key, name, updated_at, kind, category FROM machine_photos")
+        return jsonify({"photos": {r["key"]: r["updated_at"] for r in rs},
+                        "details": {r["key"]: {"name": r["name"], "kind": r["kind"] or "", "category": r["category"] or ""} for r in rs}})
 
     @app.post("/api/machine-photo")
     @login_required()

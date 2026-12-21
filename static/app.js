@@ -85,7 +85,7 @@ async function api(method, path, body, opts) {
       toast('Saved on this phone. It will sync when you are back online.');
       return { ok: true, queued: true };
     }
-    if (!opts.quiet) toast("Can't reach the server. Check your connection.");
+    if (!opts.quiet) toast(window.GP_NATIVE ? 'Something went wrong. Try again.' : "Can't reach the server. Check your connection.");
     const err = new Error('offline'); err.offline = true; throw err;
   }
   if (S.offline) { S.offline = false; paintBanner(); flushOutbox(); }
@@ -175,7 +175,7 @@ async function loadAvatars() { try { S.avatars = (await GET('/api/avatars', { qu
 async function boot() {
   $('#nav').hidden = true; closePage();
   let me;
-  try { me = await GET('/api/me'); } catch (e) { $('#app').innerHTML = '<div class="center login"><p class="muted">Can\'t reach the server.</p><div class="spacer"></div><button class="btn" data-a="reload">Try again</button></div>'; return; }
+  try { me = await GET('/api/me'); } catch (e) { $('#app').innerHTML = '<div class="center login"><p class="muted">' + (window.GP_NATIVE ? 'GymPulse couldn\'t start.' : 'Can\'t reach the server.') + '</p><div class="spacer"></div><button class="btn" data-a="reload">Try again</button></div>'; return; }
   const invite = new URLSearchParams(location.search).get('invite');
   if (!me.needs_setup && !me.user && invite && window.GPX && window.GPX.invite) return window.GPX.invite(invite);
   if (me.needs_setup) return renderAuth(true);
@@ -723,7 +723,7 @@ async function viewMe() {
   const [prof, prog] = await Promise.all([GET('/api/profile'), GET('/api/progress?today=' + todayStr())]);
   S.profile = prof.profile; S.stats = prof.stats;
   const row = (ic, k, t, sub, a) => '<button class="grow2" data-a="' + a + '"><span class="ci ' + k + '">' + I(ic) + '</span><span class="grow" style="min-width:0"><b>' + t + '</b><span class="m">' + sub + '</span></span>' + I('next', 'go') + '</button>';
-  let h = '<div class="prof"><button class="me-av" data-a="avatar-sheet" aria-label="Change profile photo">' + (avImg(S.me.id) || esc(S.me.name[0].toUpperCase())) + '<span class="avcam">' + I('camera') + '</span></button><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username) + '</p></div></div>';
+  let h = '<div class="prof"><button class="me-av" data-a="avatar-sheet" aria-label="Change profile photo">' + (avImg(S.me.id) || esc(S.me.name[0].toUpperCase())) + '<span class="avcam">' + I('camera') + '</span></button><div style="min-width:0"><h1>' + esc(S.me.name) + '</h1><p>' + (window.GP_NATIVE ? 'On this iPhone' : (S.me.role === 'admin' ? 'Admin' : 'Member') + ' · login ' + esc(S.me.username)) + '</p></div></div>';
   h += ext('tip', 'me');
   h += '<div class="qt stat ctr"><div class="c1"><span class="n">' + prog.streak + '</span><small>day streak</small></div><div class="c2"><span class="n">' + prog.week.workouts + '/' + (prog.workouts_per_week || 3) + '</span><small>this week</small></div><div class="c3"><span class="n">' + prog.total_sessions + '</span><small>sessions</small></div></div>';
   h += '<div class="grp">' + row('chat', 'k3', 'Ask ' + esc((S.coach && S.coach.name) || 'Max'), S.food === false ? 'Your AI coach for workouts and questions' : 'Your AI coach for workouts and food questions', 'coach') +

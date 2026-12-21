@@ -350,7 +350,7 @@ actions['ph-upload'] = async () => {
     await upload('/api/photos', fd);
     if (i.weight_lb && $('#ph-logw') && $('#ph-logw').checked) await POST('/api/weight', { weight_lb: +i.weight_lb, date: i.date }).catch(() => {});
     closeSheet(); toast('Photo saved.'); PH.file = null; openPage(pagePhotos, 'me');
-  } catch (e) { if (e.userMessage) fail(e); else toast('Can\'t reach the server.'); }
+  } catch (e) { if (e.userMessage) fail(e); else toast(window.GP_NATIVE ? 'Something went wrong. Try again.' : 'Can\'t reach the server.'); }
 };
 actions['ph-save'] = async (el) => { try { PH.list = (await PUT('/api/photos/' + el.dataset.id, phFields())).photos; closeSheet(); toast('Saved.'); pagePhoto(el.dataset.id); } catch (e) { fail(e); } };
 actions['ph-del'] = async (el) => { if (confirm('Delete this photo for good?')) { PH.list = (await DEL('/api/photos/' + el.dataset.id)).photos; toast('Photo deleted.'); openPage(pagePhotos, 'me'); } };

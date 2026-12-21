@@ -9,8 +9,9 @@
      acc-<CODE>      who used that code (only the first person can, so codes work once)
      nd-<from>-<to>  the latest nudge one friend sent another
      rx-<from>-<to>  the cheers one friend gave another's posts
+     ph-<id>-<key>   a smaller copy of a photo you took of a gym machine, so friends at your gym get it too
    Your id is a long random string that only your friends ever learn. Only the creator of an item can change it.
-   Weights, body stats, food and notes never leave the phone. */
+   Weights, body stats, progress photos, food and notes never leave the phone. */
 (function () {
   'use strict';
   const N = window.GP_NATIVE, G = window.GP, X = window.GPX;
@@ -46,7 +47,7 @@
   async function load() {
     if (st) return st;
     let s = null; try { s = JSON.parse((await pget(KEY)) || 'null'); } catch (e) {}
-    st = Object.assign({ id: null, friends: [], invites: [], removed: [], seen: {}, sent: {}, cheers: {}, cheersIn: {}, cards: {}, nudges: [], last: null }, s || {});
+    st = Object.assign({ id: null, friends: [], invites: [], removed: [], seen: {}, sent: {}, cheers: {}, cheersIn: {}, cards: {}, nudges: [], last: null, sharePhotos: true, photoSent: {}, imported: {}, photoTried: {} }, s || {});
     if (!st.id) { st.id = rnd(24, 'abcdefghijklmnopqrstuvwxyz0123456789'); await saveState(); }
     return st;
   }
@@ -84,6 +85,7 @@
         if (!st.friends.length && !st.invites.length && !force) return;
         if ((await checkStatus()) !== 'available') return;
         const card = await myCard();
+        card.photos = st.sharePhotos ? await sharePhotos() : {};
         const sig = JSON.stringify(card);
         if (!force && st.last && st.last.sig === sig && now() - st.last.at < 6 * 3600) return;
         await cloud.save('p-' + st.id, Object.assign({}, card, { at: now() }));
@@ -127,6 +129,7 @@
     }
     await saveState();
     if (added) { publish(true); if (!again) return refresh(true); }
+    if (st.sharePhotos) importPhotos().catch(() => {});
     return true;
   }
   function addFriend(id, name) {
@@ -140,6 +143,89 @@
     st.nudges = st.nudges.filter((x) => x.id !== id);
   }
   const nameOf = (id) => { const f = st.friends.find((x) => x.id === id); return f ? f.name : 'A friend'; };
+
+
+  // ---------------- machine photos: swap them with friends ----------------
+  // Your own photos of gym machines are copied (smaller) to iCloud so friends who don't have one for that
+  // machine get yours. Photos you got from a friend aren't passed on again unless you retake them.
+  const photoList = async () => { try { return await (await window.fetch('/api/machine-photos', { headers: { 'X-GymPulse': '1' } })).json(); } catch (e) { return { photos: {}, details: {} }; } };
+  const ownPhotos = (list) => { const out = {}; for (const [k, v] of Object.entries(list.photos || {})) if (st.imported[k] !== v) out[k] = v; return out; };
+  async function smaller(key) {
+    const blob = await (await window.fetch('/api/machine-photo/' + encodeURIComponent(key))).blob();
+    const bmp = await createImageBitmap(blob);
+    let max = 900, q = 0.72;
+    for (;;) {
+      const sc = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * sc)); c.height = Math.max(1, Math.round(bmp.height * sc));
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      const d = c.toDataURL('image/jpeg', q).split(',')[1];
+      if (d.length < 600000 || max < 400) return d;
+      max = Math.round(max * 0.75); q = 0.6;
+    }
+  }
+  async function sharePhotos() {
+    const list = await photoList(), own = ownPhotos(list), out = {};
+    let n = 0;
+    for (const k of Object.keys(own).slice(0, 80)) {
+      if (st.photoSent[k] !== own[k] && n < 8) {
+        n++;
+        try {
+          const d = (list.details || {})[k] || {};
+          await cloud.save('ph-' + st.id + '-' + k, { name: d.name || k, kind: d.kind || '', category: d.category || '', v: own[k], img: await smaller(k) });
+          st.photoSent[k] = own[k];
+        } catch (e) { /* next time */ }
+      }
+      if (st.photoSent[k] === own[k]) out[k] = own[k];
+    }
+    await saveState();
+    return out;
+  }
+  let importing = null;
+  function importPhotos() {
+    if (importing) return importing;
+    importing = (async () => {
+      const list = await photoList(), have = list.photos || {}, want = [];
+      for (const f of st.friends) {
+        for (const [k, v] of Object.entries((st.cards[f.id] || {}).photos || {})) {
+          if (have[k] || want.some((w) => w.k === k) || st.photoTried[f.id + '/' + k] === v) continue;
+          want.push({ f: f.id, k, v });
+        }
+      }
+      let got = 0;
+      for (const w of want.slice(0, 6)) {
+        st.photoTried[w.f + '/' + w.k] = w.v;
+        try {
+          const ph = (await cloud.fetch(['ph-' + w.f + '-' + w.k]))['ph-' + w.f + '-' + w.k];
+          if (!ph || !ph.img) continue;
+          const bin = atob(ph.img), u = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+          const fd = new FormData();
+          fd.append('name', ph.name || w.k);
+          if (ph.kind) fd.append('kind', ph.kind);
+          if (ph.category) fd.append('category', ph.category);
+          fd.append('photo', new Blob([u], { type: 'image/jpeg' }), 'machine.jpg');
+          const r = await window.fetch('/api/machine-photo', { method: 'POST', headers: { 'X-GymPulse': '1' }, body: fd });
+          if (!r.ok) continue;
+          const j = await r.json();
+          st.imported[j.key] = j.v; got++;
+        } catch (e) { /* skip this one */ }
+      }
+      await saveState();
+      if (got) {
+        S.mph = (await photoList()).photos || S.mph;
+        if (!$('#sheet') && G.refreshView && S.tab !== 'friends') G.refreshView();
+      }
+    })().finally(() => { importing = null; });
+    return importing;
+  }
+  actions['fr-photos'] = async () => {
+    st.sharePhotos = !st.sharePhotos;
+    if (!st.sharePhotos) { cloud.remove(Object.keys(st.photoSent).map((k) => 'ph-' + st.id + '-' + k)); st.photoSent = {}; }
+    await saveState();
+    toast(st.sharePhotos ? 'Swapping machine photos with friends.' : 'Machine photos stay on this iPhone.');
+    draw();
+    publish(true);
+  };
 
   // ---------------- the Friends screen ----------------
   const av = (name) => '<div class="av">' + esc(((name || '?')[0] || '?').toUpperCase()) + '</div>';
@@ -214,7 +300,10 @@
           '<button class="btn alt sm" data-a="fr-more" data-id="' + esc(f.id) + '" aria-label="More">•••</button></div>';
       }).join('') + '</div>';
     }
-    h += '<p class="small muted" style="font-size:12px;line-height:1.5;margin-top:12px">Friends see your name, workouts finished, streak, records and badges. Weights, body stats, food and notes stay on your phone. Friend info is kept in Apple\'s iCloud.</p>';
+    h += '<div class="card tight" style="margin-top:12px"><div class="row gap12"><div class="grow"><b>Machine photos</b><div class="small muted" style="font-size:12px;line-height:1.45;margin-top:2px">' +
+      (st.sharePhotos ? 'Photos you take of gym machines are shared with your friends, and you get theirs for machines you haven\'t photographed.' : 'Your machine photos stay on this iPhone.') + '</div></div>' +
+      '<button class="btn alt sm" data-a="fr-photos">' + (st.sharePhotos ? 'Turn off' : 'Turn on') + '</button></div></div>';
+    h += '<p class="small muted" style="font-size:12px;line-height:1.5;margin-top:12px">Friends see your name, workouts finished, streak, records and badges' + (st.sharePhotos ? ', and your machine photos' : '') + '. Weights, body stats, progress photos, food and notes stay on your phone. Friend info is kept in Apple\'s iCloud.</p>';
     setApp(h);
   }
 

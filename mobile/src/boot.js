@@ -1,10 +1,7 @@
 /* GymPulse for iPhone: starts before the app's own scripts.
 
-   Two ways to use the app:
-     "local"  - everything runs and is saved on this iPhone (the GymPulse engine runs in a background worker)
-     "server" - the app talks to the person's own GymPulse server with an API token
-
-   Every /api/ request the screens make goes through window.fetch, so it's routed here to the right place.
+   Everything runs and is saved on this iPhone: the GymPulse engine runs in a background worker, and every
+   /api/ request the screens make goes through window.fetch, so it's routed to the engine here.
    Pictures the screens load from /api/ (machine photos, progress photos) are fetched the same way. */
 (function () {
   'use strict';
@@ -15,7 +12,7 @@
   const Share = plugin('Share'), Max = plugin('Max'), Health = plugin('Health'), StatusBar = plugin('StatusBar');
   const realFetch = window.fetch.bind(window);
   const BASE = location.origin + '/';
-  const N = window.GP_NATIVE = { native: isNative, mode: null, server: null, token: null, max: null, version: '1.0.0' };
+  const N = window.GP_NATIVE = { native: isNative, mode: 'local', max: null, version: '1.0.0' };
   let readyResolve; N.ready = new Promise((r) => { readyResolve = r; });
 
   // ---------------- small settings store (UserDefaults on the phone) ----------------
@@ -196,15 +193,6 @@
     await N.ready;
     init = Object.assign({}, init || {});
     const method = (init.method || 'GET').toUpperCase();
-    if (N.mode === 'server') {
-      const headers = Object.assign({}, init.headers || {}, { Authorization: 'Bearer ' + N.token });
-      let res;
-      try { res = await realFetch(N.server + path, Object.assign({}, init, { headers, credentials: 'omit', mode: 'cors' })); }
-      catch (e) { throw e; }
-      if (res.status === 401 && path !== '/api/me') { await disconnect(true); }
-      if (path === '/api/logout' && res.ok) { await disconnect(false); }
-      return res;
-    }
     // on this iPhone
     if (method === 'POST' && path === '/api/coach/chat') return maxChat(init);
     if (method === 'POST' && path === '/api/coach/identify') return maxIdentify(init);
@@ -246,7 +234,7 @@
     }
   }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['src', 'style'] });
 
-  // ---------------- welcome: on this iPhone, or connect to my server ----------------
+  // ---------------- welcome ----------------
   const css = '#gpw *{box-sizing:border-box;flex:none}#gpw{position:fixed;inset:0;z-index:9999;background:#1C1C1E;color:#fff;font-family:Barlow,-apple-system,system-ui,sans-serif;display:flex;flex-direction:column;justify-content:center;padding:calc(env(safe-area-inset-top) + 24px) 26px calc(env(safe-area-inset-bottom) + 24px);overflow-y:auto}' +
     '#gpw h1{font-family:"Archivo Black",-apple-system,sans-serif;text-transform:uppercase;font-size:30px;line-height:1.05;margin:14px 0 8px;font-weight:400}#gpw h1 b{color:#7A4BA0;font-weight:400}' +
     '#gpw p{color:rgba(255,255,255,.72);font-size:16px;line-height:1.45;margin:0 0 22px}#gpw .max{width:110px;height:110px;border-radius:50%;align-self:center}' +
@@ -265,61 +253,19 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const getting = (t) => overlay('<img class="max" src="/static/max.png" alt=""><h1 class="gpc">' + esc(t || 'Getting ready') + '</h1><div class="dots"><i></i><i></i><i></i></div>');
 
-  function chooser() {
+  // First launch: Max asks for a name, and that's it. No account.
+  function welcome() {
     return new Promise((done) => {
-      const home = () => {
-        const el = overlay('<img class="max" src="/static/max.png" alt=""><h1>Welcome to <b>Gym</b>Pulse</h1>' +
-          '<p>Log your workouts, see your progress, and ask Max, your coach, for a workout. How do you want to use it?</p>' +
-          '<button class="p1" data-w="local">Use it on this iPhone<small>Recommended. No account. Everything stays on your phone.</small></button>' +
-          '<button class="p2" data-w="server">Connect to my GymPulse server<small>For people who run GymPulse at home, like on Unraid.</small></button>');
-        el.querySelector('[data-w=local]').onclick = name;
-        el.querySelector('[data-w=server]').onclick = () => server('');
-        if (Splash) Splash.hide();
-      };
-      const name = () => {
-        const el = overlay('<img class="max" src="/static/max.png" alt=""><h1>What should Max call you?</h1><p>Just your first name is fine. You can change it later.</p>' +
-          '<input id="gpw-n" maxlength="30" autocomplete="given-name" placeholder="Your name"><button class="p1 gpc" data-w="go">Let\'s go</button><button class="back" data-w="back">Back</button>');
-        const go = () => done({ mode: 'local', name: el.querySelector('#gpw-n').value.trim() });
-        el.querySelector('[data-w=go]').onclick = go;
-        el.querySelector('#gpw-n').onkeydown = (e) => { if (e.key === 'Enter') go(); };
-        el.querySelector('[data-w=back]').onclick = home;
-        setTimeout(() => el.querySelector('#gpw-n').focus(), 50);
-      };
-      const server = (msg, last) => {
-        last = last || {};
-        const el = overlay('<h1>Your <b>Gym</b>Pulse server</h1><p>Use the same address and sign-in you use in Safari.</p>' +
-          '<label>Server address</label><input id="gpw-u" autocapitalize="none" autocorrect="off" inputmode="url" placeholder="gym.example.com" value="' + esc(last.u || '') + '">' +
-          '<label>Username</label><input id="gpw-a" autocapitalize="none" autocorrect="off" autocomplete="username" value="' + esc(last.a || '') + '">' +
-          '<label>Password</label><input id="gpw-p" type="password" autocomplete="current-password">' +
-          '<div class="err">' + esc(msg) + '</div><button class="p1 gpc" data-w="go">Connect</button><button class="back" data-w="back">Back</button>');
-        el.querySelector('[data-w=back]').onclick = home;
-        el.querySelector('[data-w=go]').onclick = async () => {
-          const u = el.querySelector('#gpw-u').value.trim(), a = el.querySelector('#gpw-a').value.trim(), p = el.querySelector('#gpw-p').value;
-          let base = u.replace(/\/+$/, ''); if (!/^https?:\/\//i.test(base)) base = 'https://' + base;
-          if (!u || !a || !p) return server('Fill in all three.', { u, a });
-          getting('Connecting');
-          try {
-            const info = await (await realFetch(base + '/api/v1/server')).json();
-            if (info.app !== 'gympulse') throw new Error('That address isn\'t a GymPulse server.');
-            const r = await realFetch(base + '/api/v1/auth/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: a, password: p, device_name: 'GymPulse for iPhone' }) });
-            const j = await r.json().catch(() => ({}));
-            if (!r.ok || !j.token) throw new Error(j.error || 'Wrong username or password.');
-            done({ mode: 'server', server: base, token: j.token });
-          } catch (e) {
-            server(e.message && e.message.indexOf('Failed to fetch') < 0 && e.message.indexOf('Load failed') < 0 ? e.message : 'Couldn\'t reach that address. Check it and that your server is on.', { u, a });
-          }
-        };
-      };
-      home();
+      const el = overlay('<img class="max" src="/static/max.png" alt=""><h1>Welcome to <b>Gym</b>Pulse</h1>' +
+        '<p>Log your workouts, see your progress, and ask Max, your coach, for a workout. No account needed. Everything stays on your iPhone.</p>' +
+        '<label for="gpw-n">What should Max call you?</label><input id="gpw-n" maxlength="30" autocomplete="given-name" placeholder="Your first name">' +
+        '<button class="p1 gpc" data-w="go">Let\'s go</button>');
+      const go = () => done(el.querySelector('#gpw-n').value.trim());
+      el.querySelector('[data-w=go]').onclick = go;
+      el.querySelector('#gpw-n').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+      if (Splash) Splash.hide();
     });
   }
-  async function disconnect(expired) {
-    await pset('mode', null); await pset('token', null);
-    if (N.mode === 'server' && N.token && !expired) { try { await realFetch(N.server + '/api/v1/auth/revoke', { method: 'POST', headers: { Authorization: 'Bearer ' + N.token } }); } catch (e) {} }
-    location.reload();
-  }
-  N.disconnect = () => disconnect(false);
-  N.useServerInstead = async () => { await pset('mode', null); location.reload(); };
 
   // Export: on the phone a download link can't save a file, so share it instead (Save to Files, AirDrop, Mail...).
   N.shareFile = async (path, name) => {
@@ -332,7 +278,7 @@
 
   // ---------------- Apple Health: today's and yesterday's steps ----------------
   async function syncHealth() {
-    if (!Health || !N.mode) return;
+    if (!Health) return;
     try {
       if (!(await Health.available()).available) return;
       if (!(await pget('health_asked'))) { await Health.requestAccess(); await pset('health_asked', '1'); }
@@ -350,16 +296,11 @@
   (async () => {
     try {
       if (StatusBar) { try { await StatusBar.setStyle({ style: 'DARK' }); } catch (e) {} }
-      N.mode = await pget('mode'); N.server = await pget('server'); N.token = await pget('token');
+      N.mode = 'local';
       let name = '';
-      if (!N.mode || (N.mode === 'server' && !N.token)) {
-        const c = await chooser();
-        N.mode = c.mode; name = c.name || '';
-        if (c.mode === 'server') { N.server = c.server; N.token = c.token; await pset('server', c.server); await pset('token', c.token); }
-        await pset('mode', c.mode);
-      }
-      document.documentElement.classList.add('native', 'native-' + N.mode);
-      if (N.mode === 'local') { getting(); await startEngine(name); }
+      if ((await pget('mode')) !== 'local') { name = await welcome(); await pset('mode', 'local'); }
+      document.documentElement.classList.add('native', 'native-local');
+      getting(); await startEngine(name);
       closeOverlay();
     } catch (e) {
       overlay('<h1>Something went wrong</h1><p>' + esc(e.message || e) + '</p><button class="p1 gpc" onclick="location.reload()">Try again</button>');

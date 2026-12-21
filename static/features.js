@@ -23,7 +23,7 @@ X.after = function (tab) {
   else if (tab === 'body') safe(bodyExtras);
 };
 X.afterPage = function (name) {
-  if (name === 'settings') safe(settingsExtras);
+  if (name === 'settings' && !window.GP_NATIVE) safe(settingsExtras);   // the iPhone app has no web push, sign-in links or devices
   else if (name === 'admin') safe(adminExtras);
 
 };
@@ -170,13 +170,13 @@ async function bodyExtras() {
   let h = card('<div class="row between"><h3 style="margin:0;font-size:16px">Measurements</h3><button class="btn sm" data-a="meas-new">Log</button></div>' +
     (last ? '<div class="small muted" style="margin:6px 0 10px">' + fmtDate(last.date) + ' · inches</div><div class="tiles">' + ['waist_in', 'hips_in', 'chest_in'].map((k, i) => f(k, ['Waist', 'Hips', 'Chest'][i])).join('') + '</div><div class="tiles">' + ['arm_in', 'thigh_in'].map((k, i) => f(k, ['Arm', 'Thigh'][i])).join('') + '</div>' : '<p class="small muted" style="margin-top:8px">The scale is not the only way to see progress. Log a waist or arm measurement once a month.</p>'));
   const ps = ph.photos;
-  h += card('<div class="row between"><div><h3 style="margin:0;font-size:16px">Progress photos</h3><div class="small muted" style="font-size:13px">' + (ps.length ? ps.length + ' photo' + (ps.length === 1 ? '' : 's') + ' · latest ' + fmtDate(ps[0].date) : 'Private. Only you can see them. Not even admins.') + '</div></div><button class="btn sm" data-a="photos">' + (ps.length ? 'Open' : 'Add') + '</button></div>' +
+  h += card('<div class="row between"><div><h3 style="margin:0;font-size:16px">Progress photos</h3><div class="small muted" style="font-size:13px">' + (ps.length ? ps.length + ' photo' + (ps.length === 1 ? '' : 's') + ' · latest ' + fmtDate(ps[0].date) : 'Private. Only you can see them.' + (window.GP_NATIVE ? ' They stay on this iPhone.' : ' Not even admins.')) + '</div></div><button class="btn sm" data-a="photos">' + (ps.length ? 'Open' : 'Add') + '</button></div>' +
     (ps.length ? '<button class="pstrip" data-a="photos" aria-label="Open progress photos">' + ps.slice(0, 4).map((p) => '<img src="/api/photos/' + p.id + '/image?size=thumb" alt="">').join('') + '</button>' : ''));
   const d = hl.days, byDate = {}; d.forEach((x) => { byDate[x.date] = x; });
   const week = []; for (let i = 6; i >= 0; i--) week.push(shiftDate(todayStr(), -i));
   const mx = Math.max.apply(null, week.map((k) => (byDate[k] || {}).steps || 0).concat([1000]));
   const latest = d[0];
-  h += card('<div class="row between"><div><h3 style="margin:0;font-size:16px">Apple Health steps</h3><div class="small muted" style="font-size:13px">' + (d.length ? 'Last sync ' + fmtDate(latest.date) : 'Send your steps with an iPhone Shortcut') + '</div></div><button class="btn alt sm" data-a="health-setup">' + (d.length ? 'Setup' : 'Set up') + '</button></div>' +
+  h += card('<div class="row between"><div><h3 style="margin:0;font-size:16px">Apple Health steps</h3><div class="small muted" style="font-size:13px">' + (window.GP_NATIVE ? 'Updates by itself from Apple Health' : d.length ? 'Last sync ' + fmtDate(latest.date) : 'Send your steps with an iPhone Shortcut') + '</div></div>' + (window.GP_NATIVE ? '' : '<button class="btn alt sm" data-a="health-setup">' + (d.length ? 'Setup' : 'Set up') + '</button>') + '</div>' +
     (d.length ? '<div class="steps-now"><b>' + ((latest.steps || 0).toLocaleString()) + '</b> steps ' + (latest.date === todayStr() ? 'today' : 'on ' + fmtDate(latest.date)) + (latest.distance_mi ? ' · ' + latest.distance_mi + ' mi' : '') + '</div>' +
       '<div class="stepbars">' + week.map((k) => { const v = (byDate[k] || {}).steps || 0; return '<div><span class="v">' + (v ? (v >= 1000 ? (v / 1000).toFixed(1) + 'k' : v) : '') + '</span><i style="height:' + Math.max(4, v / mx * 64) + 'px"' + (v ? '' : ' class="z"') + '></i><span class="d">' + new Date(k + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' }).slice(0, 2) + '</span></div>'; }).join('') + '</div>' : ''));
   const ws = (await GET('/api/weights')).weights.slice(-8).reverse();
