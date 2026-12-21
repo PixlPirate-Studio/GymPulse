@@ -57,7 +57,9 @@ const fr = path.join(www, 'native', 'friends.js');
 fs.writeFileSync(fr, fs.readFileSync(fr, 'utf8').split('__SUPPORT_EMAIL__').join(email));
 const docs = path.join(repo, 'docs');
 fs.mkdirSync(docs, { recursive: true });
-for (const f of ['privacy.html', 'support.html']) fs.copyFileSync(path.join(www, 'static', 'legal', f), path.join(docs, f));
+// GitHub Pages serves the docs folder on its own, so pictures are copied next to the pages.
+for (const f of ['privacy.html', 'support.html']) fs.writeFileSync(path.join(docs, f), fs.readFileSync(path.join(www, 'static', 'legal', f), 'utf8').split('/static/max.png').join('max.png'));
+fs.copyFileSync(path.join(repo, 'static', 'max.png'), path.join(docs, 'max.png'));
 fs.writeFileSync(path.join(docs, 'index.html'), '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=support.html"><title>GymPulse</title><a href="support.html">GymPulse support</a>\n');
 fs.writeFileSync(path.join(docs, '.nojekyll'), '');
 
