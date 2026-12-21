@@ -282,7 +282,7 @@ public class FriendsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "remove", returnType: CAPPluginReturnPromise)
     ]
     private static let type = "GPItem"
-    private lazy var container = CKContainer(identifier: "iCloud.us.ourtech.gympulse")
+    private lazy var container = CKContainer(identifier: "iCloud.com.pixlpiratestudio.gympulse")
     private var db: CKDatabase { container.publicCloudDatabase }
 
     /// "available", "noAccount" (not signed in to iCloud), "restricted" or "unknown"

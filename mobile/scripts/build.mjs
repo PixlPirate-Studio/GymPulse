@@ -4,6 +4,8 @@
 //   www/native/           the iPhone parts (start-up, on-phone engine, screen tweaks)
 //   www/pyodide/          Python for the phone, so GymPulse can run without a server
 //   www/engine/bundle.json  the GymPulse server code and the small Python libraries it needs
+//   ../docs/              the privacy and support pages, published with GitHub Pages for the App Store listing
+// The support email comes from mobile/app-info.json.
 // Run with: npm run build   (or npm run sync to also copy it into the Xcode project)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -41,6 +43,23 @@ fs.copyFileSync(path.join(mobile, 'node_modules', '@capacitor', 'core', 'dist', 
 
 // 3. the iPhone parts
 copyDir(path.join(mobile, 'src'), path.join(www, 'native'));
+
+// Support email: the in-app privacy and support pages, the Report button, and the GitHub Pages copies.
+const info = JSON.parse(fs.readFileSync(path.join(mobile, 'app-info.json'), 'utf8'));
+const email = String(info.supportEmail || '').trim();
+if (!email) console.warn('Note: mobile/app-info.json has no supportEmail yet, so the pages show no email.');
+const fillEmail = (h) => (email ? h.split('{{EMAIL}}').join(email) : h.split('<a href="mailto:{{EMAIL}}">{{EMAIL}}</a>').join('the Report button on the Friends tab').split('{{EMAIL}}').join(''));
+for (const f of ['privacy.html', 'support.html']) {
+  const p = path.join(www, 'static', 'legal', f);
+  fs.writeFileSync(p, fillEmail(fs.readFileSync(p, 'utf8')));
+}
+const fr = path.join(www, 'native', 'friends.js');
+fs.writeFileSync(fr, fs.readFileSync(fr, 'utf8').split('__SUPPORT_EMAIL__').join(email));
+const docs = path.join(repo, 'docs');
+fs.mkdirSync(docs, { recursive: true });
+for (const f of ['privacy.html', 'support.html']) fs.copyFileSync(path.join(www, 'static', 'legal', f), path.join(docs, f));
+fs.writeFileSync(path.join(docs, 'index.html'), '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=support.html"><title>GymPulse</title><a href="support.html">GymPulse support</a>\n');
+fs.writeFileSync(path.join(docs, '.nojekyll'), '');
 
 // 4. Python for the phone
 const pyo = path.join(mobile, 'node_modules', 'pyodide');

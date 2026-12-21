@@ -508,14 +508,21 @@ def create_app():
     # Public pages the App Store listing links to. Set GYMPULSE_SUPPORT_EMAIL to the address people should write to.
     def legal(name):
         with open(os.path.join(static_dir, "legal", name), encoding="utf-8") as f:
-            html = f.read().replace("{{EMAIL}}", os.environ.get("GYMPULSE_SUPPORT_EMAIL", "support@ourtech.us"))
+            html = f.read()
+        email = os.environ.get("GYMPULSE_SUPPORT_EMAIL", "").strip()
+        if email:
+            html = html.replace("{{EMAIL}}", email)
+        else:
+            html = html.replace('<a href="mailto:{{EMAIL}}">{{EMAIL}}</a>', "the person who runs this GymPulse").replace("{{EMAIL}}", "")
         return app.response_class(html, mimetype="text/html")
 
     @app.get("/privacy")
+    @app.get("/privacy.html")
     def privacy_page():
         return legal("privacy.html")
 
     @app.get("/support")
+    @app.get("/support.html")
     def support_page():
         return legal("support.html")
 

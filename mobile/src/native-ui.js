@@ -41,6 +41,15 @@
           '<div class="small muted" style="line-height:1.45">' + maxLine() + '</div>';
       out.replaceWith(box);
     }
+    // Privacy policy and help, built into the app (the same pages the App Store listing links to).
+    const pageEl = $('#page');
+    if (pageEl && !$('#native-legal')) {
+      const c = document.createElement('div');
+      c.className = 'card'; c.id = 'native-legal';
+      c.innerHTML = '<div class="eyebrow" style="font-size:10px;margin-bottom:10px">About</div><div class="row gap8"><button class="btn alt grow" data-a="native-legal" data-p="support">Help</button><button class="btn alt grow" data-a="native-legal" data-p="privacy">Privacy policy</button></div>' +
+        '<div class="small muted" style="margin-top:10px;font-size:12px">GymPulse ' + esc(N.version || '') + '</div>';
+      const cards = pageEl.querySelectorAll('.card'); (cards.length ? cards[cards.length - 1].parentNode : pageEl).appendChild(c);
+    }
   };
   function maxLine() {
     const m = N.max;
@@ -48,6 +57,14 @@
     return esc(N.maxWhy ? N.maxWhy(m ? m.reason : 'unknown') : '');
   }
 
+  actions['native-legal'] = async (el) => {
+    try {
+      const html = await (await fetch('/static/legal/' + el.dataset.p + '.html')).text();
+      const m = html.match(/<main>([\s\S]*)<\/main>/);
+      G.sheet('<div class="legal" style="line-height:1.55;font-size:15px">' + (m ? m[1] : '') + '</div>');
+      document.querySelectorAll('#sheet .legal a[href$=".html"]').forEach((a) => { const p = a.getAttribute('href').replace('.html', ''); a.removeAttribute('href'); a.setAttribute('data-a', 'native-legal'); a.setAttribute('data-p', p); a.style.textDecoration = 'underline'; });
+    } catch (e) { fail(e); }
+  };
   actions['native-export'] = async () => {
     try { toast('Getting your data ready…'); await N.shareFile('/api/export', 'GymPulse data.zip'); } catch (e) { fail(e); }
   };

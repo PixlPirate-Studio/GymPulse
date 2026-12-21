@@ -418,7 +418,9 @@
     const id = el.dataset.id, name = nameOf(id);
     const body = 'I want to report a GymPulse friend.%0A%0AName shown: ' + encodeURIComponent(name) + '%0AFriend ID: ' + id + '%0AWhat happened: ';
     closeSheet();
-    window.location.href = 'mailto:' + (N.supportEmail || 'support@ourtech.us') + '?subject=GymPulse%20report&body=' + body;
+    const em = '__SUPPORT_EMAIL__';
+    if (!em || em.indexOf('@') < 0) { toast('Thanks. Use the ••• button to remove them so they can\'t see your posts or nudge you.'); return; }
+    window.location.href = 'mailto:' + em + '?subject=GymPulse%20report&body=' + body;
     toast('Thanks. You can also remove them from the ••• button.');
   };
 
