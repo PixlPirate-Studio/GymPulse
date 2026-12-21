@@ -1,92 +1,68 @@
 # GymPulse
 
-A self-hosted workout timer, food diary, body-stats tracker and friends feed. One small container, one database file, no outside services needed to run. Installs on an iPhone as a web app.
+A free iPhone workout app for people who are new to the gym. Snap a machine to log it in seconds, ask Max (an AI coach that runs on your iPhone) for a workout, and keep each other going with friends. No account, no ads, no tracking.
+
+<p>
+<img src="mobile/appstore/screenshots/01-snap.png" width="160" alt="Log a machine in seconds">
+<img src="mobile/appstore/screenshots/02-max.png" width="160" alt="Ask Max for a workout">
+<img src="mobile/appstore/screenshots/03-today.png" width="160" alt="Know what to do today">
+<img src="mobile/appstore/screenshots/04-howto.png" width="160" alt="Learn every machine">
+<img src="mobile/appstore/screenshots/05-progress.png" width="160" alt="See your progress">
+<img src="mobile/appstore/screenshots/06-history.png" width="160" alt="Your history, saved">
+</p>
 
 ## What it does
 
-- Sign in with a username and password. The first account is the admin. The admin adds people, or sends them an **invite link** so they pick their own password.
-- Everyone can set a display name (Settings). Friends, the leaderboard, activity and recipes show the display name, never the login username.
-- A beginner routine you can fully change, with any number of named workouts. Tap sets as you finish them and the rest timer starts. Timed exercises (treadmill, elliptical) have a Start button.
-- **Weight and reps for every set**, a "last time" reminder under each exercise, and automatic **personal bests**.
-- **Works with no signal.** A workout in progress is kept on the phone and uploaded when you are back online. Weight, water, food and measurement entries made offline wait in a queue and sync later.
-- **Animated exercise pictures** for 27 moves (drawn in the app, no videos), showing the muscles each one works, with written steps and an "add to my workout" library.
-- **Plan my workout:** pick a level (3 choices) and a gym time (20, 30, 45 or 60 min) and the app builds a well-rounded beginner workout: warm-up, legs, chest, back, core (plus shoulders at 45+ min) and a stretch. Sets, reps and rest are simple beginner picks, not medical advice.
-- **Light and dark mode** with a sun/moon button in the top right. Five tabs: Today, Train, Food, Friends, Me.
-- Lock-screen alerts when a rest ends, and **scheduled workout reminders** (Web Push, mirrors to Apple Watch).
-- Body stats in lb and ft/in: BMI, healthy range, daily calories, weight chart, **body measurements**, **private progress photos**, streak and CDC weekly goals.
-- Food diary with calories and macros: 38 built-in foods, the free USDA database (optional import), packaged foods by **camera barcode scan** or number (Open Food Facts), your own foods, **saved meals**, **copy yesterday**, **water tracking**, and a **grocery list** you can fill from any recipe.
-- Friends: leaderboard, activity feed, **emoji reactions**, **nudges**, **challenges** (team or race), **20 badges**, and in-app notifications. Shared recipes with tips.
-- **Apple Health steps** by an iPhone Shortcut (see below).
-- Admin tools: add people, invite links, reset passwords, turn people off, download a backup. Nightly backups are kept in your appdata folder.
-- **Ready for a future phone app.** Every person runs their own server; an app only needs the server address. See `docs/NATIVE-APP.md` and `docs/API.md`.
+- **Snap a machine.** Take a photo of a machine's name sticker (or pick it from the list) and answer a couple of quick questions: weight, reps and sets, or time, distance and speed for cardio. Calories are worked out for you.
+- **Max, your coach.** Ask things like "put together a 30 minute leg day using just the machines" and Max builds the workout from the machines in the app. Review it and tap Save. Max runs on the iPhone with Apple Intelligence, so chats never leave the phone.
+- **Learn every machine.** More than 60 machines and moves, each with an animated how-to, setup steps, the muscles it works and common mistakes. Add your own photo of each machine at your gym.
+- **Today.** Your plan for the day, the next step, your rings, and ready-made beginner routines you can change or replace.
+- **Workouts.** Tap sets as you finish them and the rest timer starts. "Last time" reminders, automatic personal records, supersets, a plate calculator and suggestions for when to go up in weight.
+- **Progress.** A calendar of every workout, weight trend, body measurements, private progress photos, muscles worked this week, badges, and one-tap repeat of past workouts.
+- **Friends, through iCloud.** Add friends with a 6-letter code. See each other's workouts this week, streaks, records and badges, cheer posts and send nudges. Friends also swap machine photos, so if a friend already photographed the leg press, you get it. Remove and Report are on every friend.
+- **Apple Health.** Reads steps, active calories and walking distance to show how much you moved. Never writes to Health.
+- **Light and dark mode**, and a simple mode that hides the extras.
 
-## Put it on GitHub
+## Privacy
 
-1. On github.com click **+ → New repository**. Name it `gympulse`. Leave it empty (no README). Click **Create repository**.
-2. On the new repo page click **uploading an existing file**.
-3. Drag in **everything** from the unzipped `gympulse` folder, including the `static`, `tests`, `unraid` and `.github` folders. On a Mac press **Cmd + Shift + .** in Finder to show the hidden `.github` folder.
-4. Click **Commit changes**.
-5. Click the **Actions** tab. A run called "Build and publish image" starts by itself and takes a few minutes. Wait for the green check.
-6. Go to your profile → **Packages → gympulse → Package settings** and set **Change visibility → Public**, so Unraid can pull it without a login.
+Everything you log is saved on your iPhone and included in its iCloud backup. The only things that leave the phone are what you share on the Friends tab (first name, workouts finished, streak, records, badges, cheers, nudges and machine photos), and they go only to friends you added with a code, through Apple's iCloud. Weights, body stats, progress photos, Apple Health data and chats with Max are never shared.
 
-## Install on Unraid
+The privacy policy and help pages are in `static/legal/`. They're built into the app (Me › Settings › About) and published with GitHub Pages from the `docs/` folder for the App Store listing.
 
-1. **Docker** tab → **Add Container**.
-2. Fill in:
-   - Name: `GymPulse`
-   - Repository: `ghcr.io/thepixlpirate/gympulse:latest`
-   - Add a **Port**: container 8080, host 8765.
-   - Add a **Path**: container `/config`, host `/mnt/user/appdata/gympulse`.
-   - Add a **Variable**: `GYMPULSE_SECURE_COOKIES` = `1` (use `0` if you only use plain http on your LAN).
-   - Add a **Variable**: `TZ` = `America/Indiana/Indianapolis`.
-3. **Apply**. Open `http://YOUR-UNRAID-IP:8765` and create the admin account.
+## Requirements
 
-(`unraid/gympulse.xml` is the same thing as a template if you want to drop it in `/boot/config/plugins/dockerMan/templates-user/`.)
+- iPhone with iOS 26 or newer
+- Max needs Apple Intelligence (iPhone 15 Pro or newer, with Apple Intelligence turned on). Everything else works on any iPhone with iOS 26.
+- Friends needs the iPhone to be signed in to iCloud.
 
-## HTTPS and Cloudflare
+## Build it
 
-iPhones only allow home-screen apps to send alerts over https. Add a Cloudflare Tunnel public hostname (for example `gym.yourdomain.com`) pointing to `http://YOUR-UNRAID-IP:8765`.
+You need a Mac with Xcode 26 or newer, Node.js 24 or newer, and an Apple Developer account to put it on a phone.
 
-## Install on iPhone
+```
+cd mobile
+npm install
+npm run sync     # builds the app and copies it into the Xcode project
+npm run open     # opens it in Xcode
+```
 
-1. Open your https address in **Safari**.
-2. Tap **Share → Add to Home Screen**.
-3. Open GymPulse from the Home Screen icon.
-4. **More → Turn on lock-screen alerts** and allow notifications. Needs iOS 16.4 or newer.
-5. Tap **Send a test**, then lock your phone.
+In Xcode, pick your team under Signing & Capabilities, check the iCloud container `iCloud.com.pixlpiratestudio.gympulse` is ticked, choose your iPhone and press Play. Run `npm run sync` again after changing any code.
 
-## Optional: more foods from the USDA
+The support email shown on the help and privacy pages and used by the Report button is set in `mobile/app-info.json`.
 
-1. Download "SR Legacy" (CSV) from <https://fdc.nal.usda.gov/download-datasets> and unzip it.
-2. Copy the unzipped folder into `/mnt/user/appdata/gympulse/usda`.
-3. In Unraid, open the GymPulse container's **Console** and run:
+Every push to `main` also test-builds the iPhone app on GitHub's Macs (`.github/workflows/ios.yml`).
 
-       python import_usda.py /config/usda
+## How it's put together
 
-Values are per 100 g.
+GymPulse runs entirely on the phone. The app's screens are a web app (`static/`) inside a native iPhone shell (Capacitor). The workout engine is the Python code in this folder (`app.py` and friends), which runs on the iPhone itself with Pyodide in a background worker, saving to a small database in the app's storage.
 
-## Updating
-
-Push changes to GitHub, wait for the green check, then in Unraid click the container's icon → **Force update**. Your data stays in appdata.
-
-## Apple Health steps
-
-A web app cannot read Apple Health itself. Instead, in **Body → Apple Health steps → Set up** the app makes a private key and shows the exact Shortcut steps. The key can only send health numbers; it cannot read anything. You can remove it any time in Settings.
-
-## Optional: another layer of protection with Cloudflare Access
-
-Your Cloudflare tunnel makes the app reachable from the internet. GymPulse has its own login, rate limiting and secure cookies, which is enough for most people. If you want a second door, add a Cloudflare Access policy (Zero Trust → Access → Applications) for your hostname, such as "allow these email addresses". Two cautions: the iPhone home-screen app then needs you to sign in through Cloudflare as well, and a future phone app would need a bypass rule for `/api/v1/*` because it cannot do the Cloudflare web login. Start without it and add it later if you want.
-
-## Not included yet
-
-Apple Watch app, a kg option, "Easy" tags on recipes, and a store-ready phone app (the server is built for one, see `docs/NATIVE-APP.md`). Lock-screen alerts need iOS 16.4+ and the Home Screen install. Safari on iPhone has no built-in barcode reader, so scanning uses a bundled one that works but can be slower than typing in dim light.
-
-## Backups
-
-Everything lives in `/config`: `gympulse.db`, `photos/` (progress photos), `vapid_private.pem` (alert key), `secret_key` (keeps people signed in) and `backups/`. The nightly backup copies the database; copy `photos/` too if you want those safe.
-
-Fonts (Inter and JetBrains Mono) are bundled in `static/fonts` under the SIL Open Font License, so the app never calls Google Fonts. The barcode reader (ZXing, Apache 2.0) is bundled in `static/vendor`.
-
-Optional setting: `GYMPULSE_SERVER_NAME` changes the name apps and invite pages show.
-
-Built from scratch for personal use. GymPulse does not contain code from other fitness apps.
+| Where | What's there |
+| --- | --- |
+| `static/` | The app's screens, styles, animations and pictures |
+| `*.py` | The workout engine: workouts, routines, the machine guide, progress, badges, Max's instructions |
+| `mobile/src/` | The iPhone start-up code, the on-phone engine, Friends over iCloud, small screen tweaks |
+| `mobile/ios/App/App/GymPulseNative.swift` | Max (Apple Intelligence), Apple Health and the iCloud store for Friends |
+| `mobile/pylib/` | The small Python libraries the engine needs on the phone |
+| `mobile/appstore/` | App Store screenshots |
+| `static/legal/` and `docs/` | Privacy policy and help pages |
+| `tests/` | Tests for the engine (`python -m pytest`) |
