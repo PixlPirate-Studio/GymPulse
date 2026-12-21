@@ -49,7 +49,7 @@ G = [
      ["seated row", "cable row", "seated cable row", "seated row machine"], "Mid back and biceps",
      ["Find a machine with a seat that stays still, facing a stack of weight plates. You choose the weight with a pin "
       "in the stack. This is not the gliding rowing machine (that one is cardio, with no weight stack).",
-      "If it has a chest pad (most Planet Fitness gyms): set the seat so the handles line up with your chest, "
+      "If it has a chest pad (most big gyms): set the seat so the handles line up with your chest, "
       "then sit facing the pad with your chest against it.",
       "If it has foot plates and a cable instead: feet on the plates, knees slightly bent, sit up tall holding the handle."],
      ["Pull the handles toward your belly, elbows close to your sides.", "Squeeze your shoulder blades together for 1 second.", "Return slowly."],
@@ -185,7 +185,7 @@ G = [
      ["Bouncing in a stretch.", "Holding your breath."], "This is the time to let your heart rate settle."),
 ]
 
-# Planet Fitness equipment: more how-to cards. Same columns as G in guide.py:
+# Common gym machines: more how-to cards. Same columns as G in guide.py:
 # slug, name, category, kind, sets, reps, seconds, aliases, muscles, setup, how, mistakes, tip
 MORE = [
     # ------------------------------------------------------------ cardio

@@ -80,10 +80,10 @@ def make(level, minutes):
     return out, used, nsets
 
 
-# Ready-made workouts built from Planet Fitness equipment. (slug, kind, sets, reps, seconds, note); None = guide defaults.
+# Ready-made workouts built from common gym machines. (slug, kind, sets, reps, seconds, note); None = guide defaults.
 T = lambda slug, sets=None, reps=None, secs=None, note="", kind=None: (slug, kind, sets, reps, secs, note)
 TEMPLATES = [
-    {"key": "circuit", "name": "30-Minute Circuit", "desc": "Like the Planet Fitness 30-Minute Express Circuit: one set on a machine, then a minute and a half of stepping, all the way around. Great when you're short on time.",
+    {"key": "circuit", "name": "30-Minute Circuit", "desc": "Like the 30-minute express circuits many gyms have: one set on a machine, then a minute and a half of stepping, all the way around. Great when you're short on time.",
      "items": [T("treadmill", None, None, 300, "Easy pace to warm up."), T("leg-press", 1, "12", 0, "Then go straight to the step."), T("step-up", None, None, 90, "Step up and down at a steady pace.", "timed"),
                T("chest-press", 1, "12", 0), T("step-up", None, None, 90, "", "timed"),
                T("lat-pulldown", 1, "12", 0), T("step-up", None, None, 90, "", "timed"),

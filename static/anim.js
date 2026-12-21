@@ -218,7 +218,7 @@
     hl: [['S', 'E', 'W']], thumb: 1, dur: 5, pm: [], sm: []
   };
 
-  // ------------------------------------------------------------------ more Planet Fitness equipment
+  // ------------------------------------------------------------------ more common gym machines
   // Each reuses the closest moving figure, with its own muscles.
   var LIKE = {
     'recumbent-bike': ['bike', ['heart', 'quads'], ['glutes', 'hamstrings']],

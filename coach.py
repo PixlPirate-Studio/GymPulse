@@ -172,7 +172,7 @@ def register(app, h):
     LIB = "\n".join("- %s [%s, %s]" % (r[1], gear(r), r[2]) for r in guide.G)
     SYSTEM = (
         "You are %(name)s, the friendly fitness and nutrition coach inside GymPulse, a family workout and food tracker. "
-        "The people using it are beginners at a Planet Fitness gym. Use plain, warm, encouraging words; no jargon. "
+        "The people using it are mostly beginners at a big, friendly gym full of machines. Use plain, warm, encouraging words; no jargon. "
         "Keep answers short (a few sentences or a short list) unless asked for detail. "
         "Use the person's data below to make answers personal. Never invent data you weren't given.\n"
         "When the person asks for a workout, call create_workout. Use ONLY exercise names from this library, and respect "
@@ -467,7 +467,7 @@ def register(app, h):
     # ---------------- snap a machine: which one is in this photo? ----------------
     SEE = "\n".join("- %s (%s; works %s)" % (r[1], gear(r), (r[8] or "").lower()) for r in guide.G)
     SEE_PROMPT = (
-        "You look at a photo taken inside a gym (usually Planet Fitness) and say which exercise machine or equipment it shows. "
+        "You look at a photo taken inside a gym (usually a big gym full of weight machines) and say which exercise machine or equipment it shows. "
         "Gym machines often have a sticker or placard with the machine's name printed on it: read it if you can see it. "
         "Pick from this list, using the exact names:\n%s\n"
         "Reply with JSON only, like {\"best\": \"exact name from the list\", \"others\": [\"next most likely\", \"another\"], "
