@@ -329,7 +329,7 @@ const TIPS = {
   workout: ['How a workout works', 'Do the exercise, then tap Set 1, type your weight and reps, and Save. Your rest timer starts by itself.'],
   food: ['Log what you eat', 'Tap a meal\'s + and search for the food, scan a barcode, or snap the nutrition label.'],
   friends: ['Cheer each other on', 'See what your family did this week and react or comment on their workouts.'],
-  me: ['All about you', 'Progress has your charts, calendar and photos. Settings has reminders and Simple mode.']
+  me: ['All about you', 'Progress has your charts, calendar and photos. ' + (window.GP_NATIVE ? 'Settings has the look and Simple mode.' : 'Settings has reminders and Simple mode.')]
 };
 X.tip = (k) => {
   if (!S.ui || !S.ui.tips || S.ui.tips.indexOf(k) >= 0 || !TIPS[k] || !S.ui.welcomed) return '';

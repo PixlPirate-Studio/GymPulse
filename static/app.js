@@ -731,7 +731,7 @@ async function viewMe() {
     row('body', 'k3', 'Body &amp; goals', S.food === false ? 'Height, weight and goal weight' : 'Height, weight goal and daily calories', 'tab" data-t="body') + '</div>';
   h += '<div class="grp">' + row('dumb', 'k3', 'My workouts', 'Rename, reorder, edit', 'routine') +
     row('play', 'k3', 'Gym guide', 'Gym words, how-to for every machine, plate calculator', 'guide') +
-    row('gear', 'k3', 'Settings', 'Alerts, reminders' + (S.me.role === 'admin' ? ', users' : ''), 'settings') + '</div>';
+    row('gear', 'k3', 'Settings', (window.GP_NATIVE ? 'Look, units, your data' : 'Alerts, reminders' + (S.me.role === 'admin' ? ', users' : '')), 'settings') + '</div>';
   setApp(h);
 }
 
