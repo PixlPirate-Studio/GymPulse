@@ -75,21 +75,39 @@
   const Kb = Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.registerPlugin ? Cap.registerPlugin('Keyboard') : null;
   if (Kb) { try { Kb.setAccessoryBarVisible({ isVisible: true }); } catch (e) {} }
   const isField = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') && !/^(checkbox|radio|button|submit|file|range)$/i.test(el.type || '');
+  // The keyboard slides over the app, so lift the bottom sheet and pages by its exact height.
+  let kbH = 0;
+  const setKb = (h) => {
+    kbH = Math.max(0, Math.round(h || 0));
+    document.documentElement.style.setProperty('--kb', kbH + 'px');
+    document.documentElement.classList.toggle('kb-open', kbH > 0);
+  };
   const reveal = (el) => {
     if (!isField(el) || document.activeElement !== el) return;
-    const vv = window.visualViewport, h = vv ? vv.height : window.innerHeight;
+    const bottom = window.innerHeight - kbH - 16;
     const r = el.getBoundingClientRect();
-    if (r.top < 60 || r.bottom > h - 20) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (r.top < 70 || r.bottom > bottom) {
+      const box = el.closest('.sheet') || el.closest('#page');
+      if (box) box.scrollTop += r.top - (70 + (bottom - 70) / 2) + r.height / 2;
+      else el.scrollIntoView({ block: 'center' });
+    }
   };
-  document.addEventListener('focusin', (e) => { if (isField(e.target)) { setTimeout(() => reveal(e.target), 120); setTimeout(() => reveal(e.target), 450); } });
-  if (Kb) { try { Kb.addListener('keyboardDidShow', () => reveal(document.activeElement)); } catch (e) {} }
-  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => {
-    document.documentElement.style.setProperty('--vvh', window.visualViewport.height + 'px');
-    reveal(document.activeElement);
-  });
+  document.addEventListener('focusin', (e) => { if (isField(e.target)) { setTimeout(() => reveal(e.target), 60); setTimeout(() => reveal(e.target), 400); } });
+  if (Kb) {
+    try {
+      Kb.addListener('keyboardWillShow', (info) => { setKb(info && info.keyboardHeight); setTimeout(() => reveal(document.activeElement), 30); setTimeout(() => reveal(document.activeElement), 320); });
+      Kb.addListener('keyboardDidShow', (info) => { if (info && info.keyboardHeight) setKb(info.keyboardHeight); reveal(document.activeElement); });
+      Kb.addListener('keyboardWillHide', () => setKb(0));
+    } catch (e) {}
+  }
+  N.keyboard = (h) => { setKb(h); reveal(document.activeElement); };
   const st = document.createElement('style');
-  // the bottom sheet never grows taller than the space above the keyboard, so every field can scroll into view
-  st.textContent = 'html.native .modal .sheet{max-height:calc(var(--vvh,100vh) - 12px);overscroll-behavior:contain}';
+  st.textContent =
+    'html.native .modal{padding-bottom:var(--kb,0px);transition:padding-bottom .25s ease;box-sizing:border-box}' +
+    'html.native .modal .sheet{max-height:calc(100% - 12px);overscroll-behavior:contain}' +
+    'html.native.kb-open .modal .sheet{border-radius:22px;padding-bottom:20px}' +
+    'html.native.kb-open #page{bottom:var(--kb,0px)}' +
+    'html.native.kb-open body{padding-bottom:var(--kb,0px)}';
   document.head.appendChild(st);
   // Return on the keyboard moves to the next box in the same form.
   document.addEventListener('keydown', (e) => {
