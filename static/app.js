@@ -510,7 +510,7 @@ async function renderToday(mode, loaded) {
     h += ext('welcomeCheck');
     h += pageHead(esc(dateEb), greet + ',<br>' + esc(first), bell() + themeBtn() + '<button class="me-av" data-a="tab" data-t="me" aria-label="Me">' + (avImg(S.me.id) || esc((first[0] || '?').toUpperCase())) + '</button>');
     if (S.doc && S.doc.ended_at) h += '<div class="card hi tight small">Your last workout is saved on this phone and will upload as soon as you are online.</div>';
-    if (isIOS() && !isStandalone()) h += '<div class="card hi tight"><b>Install ' + brand() + ' on your iPhone</b><div class="small muted" style="margin-top:4px">Tap the Share button in Safari, then "Add to Home Screen". It opens full screen and can buzz you when a rest is over.</div></div>';
+    if (isIOS() && !isStandalone() && !window.GP_NATIVE) h += '<div class="card hi tight"><b>Install ' + brand() + ' on your iPhone</b><div class="small muted" style="margin-top:4px">Tap the Share button in Safari, then "Add to Home Screen". It opens full screen and can buzz you when a rest is over.</div></div>';
     const restDay = todayPlan() === 'rest' && pickedToday() === null;
     h += ext('tip', 'today') + ext('todayCard', { restDay, list, dy, s }) + ext('coachEntry');
     // week strip

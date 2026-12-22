@@ -68,6 +68,38 @@
   actions['native-export'] = async () => {
     try { toast('Getting your data ready…'); await N.shareFile('/api/export', 'GymPulse data.zip'); } catch (e) { fail(e); }
   };
+  // ---------------- typing in forms ----------------
+  // Show the bar above the keyboard with up/down arrows and Done (the number keypad has no return key),
+  // and keep the box you're typing in visible above the keyboard.
+  const Cap = window.Capacitor;
+  const Kb = Cap && Cap.isNativePlatform && Cap.isNativePlatform() && Cap.registerPlugin ? Cap.registerPlugin('Keyboard') : null;
+  if (Kb) { try { Kb.setAccessoryBarVisible({ isVisible: true }); } catch (e) {} }
+  const isField = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') && !/^(checkbox|radio|button|submit|file|range)$/i.test(el.type || '');
+  const reveal = (el) => {
+    if (!isField(el) || document.activeElement !== el) return;
+    const vv = window.visualViewport, h = vv ? vv.height : window.innerHeight;
+    const r = el.getBoundingClientRect();
+    if (r.top < 60 || r.bottom > h - 20) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+  document.addEventListener('focusin', (e) => { if (isField(e.target)) { setTimeout(() => reveal(e.target), 120); setTimeout(() => reveal(e.target), 450); } });
+  if (Kb) { try { Kb.addListener('keyboardDidShow', () => reveal(document.activeElement)); } catch (e) {} }
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', () => {
+    document.documentElement.style.setProperty('--vvh', window.visualViewport.height + 'px');
+    reveal(document.activeElement);
+  });
+  const st = document.createElement('style');
+  // the bottom sheet never grows taller than the space above the keyboard, so every field can scroll into view
+  st.textContent = 'html.native .modal .sheet{max-height:calc(var(--vvh,100vh) - 12px);overscroll-behavior:contain}';
+  document.head.appendChild(st);
+  // Return on the keyboard moves to the next box in the same form.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !isField(e.target) || e.target.tagName === 'TEXTAREA') return;
+    const box = e.target.closest('#sheet, #page, #app'); if (!box) return;
+    const all = Array.from(box.querySelectorAll('input, select, textarea')).filter((x) => isField(x) && !x.disabled && x.offsetParent);
+    const i = all.indexOf(e.target);
+    if (i >= 0 && i < all.length - 1) { e.preventDefault(); all[i + 1].focus(); } else e.target.blur();
+  });
+
   // Pull to refresh doesn't exist in the app, so catch up with Apple Health whenever Today opens.
   const baseTab = actions.tab;
   if (baseTab) actions.tab = function (el) { const r = baseTab.apply(this, arguments); if (el && el.dataset && el.dataset.t === 'today' && N.syncHealth) N.syncHealth(); return r; };

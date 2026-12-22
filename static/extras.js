@@ -370,6 +370,7 @@ function paintWelcome() {
       (S.food === false ? '' : '<label class="wrem"><input type="checkbox" id="w-food"' + (W.food ? ' checked' : '') + '><span class="grow"><b>If I forget to log food</b><span>Only on days with nothing logged</span></span><input id="w-fat" type="time" value="19:30"></label>') +
       '<p class="small muted" style="margin-top:8px;line-height:1.5">On iPhone, reminders need GymPulse added to your Home Screen and alerts allowed (Settings).</p>'
   ];
+  if (window.GP_NATIVE) steps.pop();     // the iPhone app doesn't send reminders yet
   const last = W.step === steps.length - 1;
   sheet('<div class="wsteps">' + steps.map((x, i) => '<i class="' + (i <= W.step ? 'on' : '') + '"></i>').join('') + '</div>' + steps[W.step]() +
     '<div class="row gap8" style="margin-top:16px">' + (W.step ? '<button class="btn alt" style="flex:1" data-a="w-back">Back</button>' : '') +
@@ -378,7 +379,7 @@ function paintWelcome() {
 }
 function readStep() {
   if (W.step === 3) { W.ft = val('w-ft'); W.inch = val('w-in'); W.wt = val('w-wt'); W.age = val('w-age'); W.sex = val('w-sex'); W.gw = $('#w-goal') ? val('w-goal') : ''; }
-  if (W.step === 4) { W.remind = $('#w-rem').checked; W.at = val('w-at') || '17:00'; W.food = $('#w-food') ? $('#w-food').checked : false; W.fat = val('w-fat') || '19:30'; }
+  if (W.step === 4 && $('#w-rem')) { W.remind = $('#w-rem').checked; W.at = val('w-at') || '17:00'; W.food = $('#w-food') ? $('#w-food').checked : false; W.fat = val('w-fat') || '19:30'; }
 }
 actions['w-set'] = (el) => { const v = el.dataset.v; W[el.dataset.k] = isNaN(+v) ? v : +v; paintWelcome(); };
 actions['w-day'] = (el) => { const i = +el.dataset.i, k = W.days.indexOf(i); if (k >= 0) W.days.splice(k, 1); else W.days.push(i); W.days.sort(); paintWelcome(); };
@@ -400,7 +401,7 @@ actions['w-done'] = async () => {
     if (+W.gw) prof.goal_weight_lb = +W.gw;
     await PUT('/api/profile', prof);
     if (+W.wt) await POST('/api/weight', { weight_lb: +W.wt, date: todayStr() });
-    if (W.remind) await POST('/api/reminders', { days: W.days, at: W.at, tz: tz(), label: 'Workout' }).catch(() => {});
+    if (W.remind && !window.GP_NATIVE) await POST('/api/reminders', { days: W.days, at: W.at, tz: tz(), label: 'Workout' }).catch(() => {});
     await savePrefs({ welcomed: true, remind_food: W.food, food_time: W.fat || '19:30' });
     PUT('/api/prefs/planner', { tz: tz() }).catch(() => {});
     G.setPlan(r.plan);
